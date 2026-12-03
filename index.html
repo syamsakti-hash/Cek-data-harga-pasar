@@ -62,7 +62,6 @@
       50% { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(37, 99, 235, 0); }
     }
 
-    /* Watermark sedikit lebih besar dengan animasi elegan */
     .watermark-top {
       position: relative;
       overflow: hidden;
@@ -158,7 +157,7 @@
 
     .settings-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
     }
 
@@ -401,6 +400,17 @@
           <select id="priceBasis">
             <option value="TENGAH" selected>Harga Tengah (Antara Sehati &amp; OLX)</option>
             <option value="OLX">Harga Pasar OLX Langsung</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="missingOlxAddon">Jika Tidak Ada di OLX (Maks. +1 Juta)</label>
+          <select id="missingOlxAddon">
+            <option value="1000000" selected>+ Rp 1.000.000 dari Harga Existing (Maksimal)</option>
+            <option value="750000">+ Rp 750.000 dari Harga Existing</option>
+            <option value="500000">+ Rp 500.000 dari Harga Existing</option>
+            <option value="250000">+ Rp 250.000 dari Harga Existing</option>
+            <option value="0">+ Rp 0 (Tetap Sama dengan Existing)</option>
           </select>
         </div>
 
@@ -771,12 +781,38 @@
       }
     });
 
+    // Hitung harga baru ketika harga pasar OLX tidak ditemukan atau bernilai 0 (maksimal +1 juta dari harga pasar existing)
+    function hitungFallbackTanpaOlx(hargaSehati, maxAddon) {
+      if (hargaSehati <= 0) {
+        return {
+          hargaTengah: 0,
+          hargaBaru: 0,
+          selisih: 0,
+          statusPerubahan: 'HARGA KOSONG'
+        };
+      }
+      const tambahan = Math.min(Math.max(0, maxAddon), 1000000);
+      const hargaBaru = bulatkanAntiKeriting(hargaSehati + tambahan);
+      const selisih = hargaBaru - hargaSehati;
+      const statusPerubahan = selisih > 0
+        ? 'NAIK (TANPA DATA OLX)'
+        : (selisih < 0 ? 'TURUN (TANPA DATA OLX)' : 'TETAP (TANPA DATA OLX)');
+
+      return {
+        hargaTengah: hargaBaru,
+        hargaBaru,
+        selisih,
+        statusPerubahan
+      };
+    }
+
     function runComparison(triggerAutoDownload = false) {
       if (!dataExisting || !dataEksternal) return;
       clearAlert();
 
       const dupStrategy = document.getElementById('dupStrategy').value;
       const priceBasis = document.getElementById('priceBasis').value;
+      const maxAddon = Math.min(Number(document.getElementById('missingOlxAddon').value) || 0, 1000000);
 
       const mapExisting = new Map();
       let dupExistingCount = 0;
@@ -849,11 +885,12 @@
           let hargaTengah, hargaBaru, selisih, statusPerubahan, statusData;
 
           if (hargaOlx <= 0) {
-            hargaTengah = hargaSehati;
-            hargaBaru = hargaSehati;
-            selisih = 0;
-            statusPerubahan = 'TIDAK ADA HARGA OLX';
-            statusData = 'TIDAK ADA';
+            const fallback = hitungFallbackTanpaOlx(hargaSehati, maxAddon);
+            hargaTengah = fallback.hargaTengah;
+            hargaBaru = fallback.hargaBaru;
+            selisih = fallback.selisih;
+            statusPerubahan = fallback.statusPerubahan;
+            statusData = 'TIDAK ADA DI OLX';
           } else if (hargaSehati <= 0) {
             hargaTengah = bulatkanAntiKeriting(hargaOlx);
             hargaBaru = priceBasis === 'TENGAH' ? hargaTengah : bulatkanAntiKeriting(hargaOlx);
@@ -889,16 +926,18 @@
             STATUS: statusData
           });
         } else {
+          // Tidak ditemukan di file eksternal OLX -> harga existing + max 1 juta
+          const fallback = hitungFallbackTanpaOlx(hargaSehati, maxAddon);
           finalResults.push({
             vehicle_id: master.vehicle_id,
             vehicle_model: master.vehicle_model,
             tahun: isNaN(Number(master.tahun)) || master.tahun === '' ? master.tahun : Number(master.tahun),
             harga_kendaraan_sehati: hargaSehati,
             harga_pasar_olx: 0,
-            harga_tengah: hargaSehati,
-            harga_baru: hargaSehati,
-            selisih_perubahan: 0,
-            status_perubahan: 'TIDAK ADA DATA OLX',
+            harga_tengah: fallback.hargaTengah,
+            harga_baru: fallback.hargaBaru,
+            selisih_perubahan: fallback.selisih,
+            status_perubahan: fallback.statusPerubahan,
             STATUS: 'TIDAK ADA DI OLX'
           });
         }
@@ -907,16 +946,15 @@
       mapEksternal.forEach((ext, key) => {
         if (!matchedEksternalKeys.has(key)) {
           const hargaOlx = Math.round(aggregatePrices(ext.prices, dupStrategy));
-          const cleanOlx = bulatkanAntiKeriting(hargaOlx);
-
+          const hargaBaru = bulatkanAntiKeriting(hargaOlx);
           finalResults.push({
             vehicle_id: ext.vehicle_id,
             vehicle_model: ext.vehicle_model,
             tahun: isNaN(Number(ext.tahun)) || ext.tahun === '' ? ext.tahun : Number(ext.tahun),
             harga_kendaraan_sehati: 0,
             harga_pasar_olx: hargaOlx,
-            harga_tengah: cleanOlx,
-            harga_baru: cleanOlx,
+            harga_tengah: hargaBaru,
+            harga_baru: hargaBaru,
             selisih_perubahan: 0,
             status_perubahan: 'DATA BARU',
             STATUS: 'TIDAK ADA DI EXISTING'
@@ -925,192 +963,174 @@
       });
 
       hasilPerbandingan = finalResults;
+      updateStats(finalResults);
+      renderCharts(finalResults);
 
-      const stepLabel = formatRibuan(Number(document.getElementById('roundStep').value));
-      showAlert(
-        `Selesai (Total Output: ${formatRibuan(finalResults.length)} baris unik, pembulatan kelipatan Rp ${stepLabel}): Existing ${formatRibuan(dataExisting.length)} → ${formatRibuan(mapExisting.size)} unik (${formatRibuan(dupExistingCount)} duplikat) | Eksternal ${formatRibuan(dataEksternal.length)} → ${formatRibuan(mapEksternal.size)} unik (${formatRibuan(dupEksternalCount)} duplikat).`,
-        'info'
-      );
+      currentFilter = 'ALL';
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      document.querySelector('.filter-btn[data-filter="ALL"]').classList.add('active');
+      document.getElementById('searchInput').value = '';
 
-      updateDashboard();
+      applyFilterAndSearch();
+
+      document.getElementById('resultContainer').classList.remove('hidden');
       btnDownload.disabled = false;
+
+      if (dupExistingCount > 0 || dupEksternalCount > 0) {
+        showAlert(`Proses selesai (${formatRibuan(finalResults.length)} baris unik). Ditemukan duplikat yang digabung otomatis (Existing: ${dupExistingCount}, Eksternal: ${dupEksternalCount}). Data tanpa harga OLX ditambahkan +Rp ${formatRibuan(maxAddon)} dari harga existing.`, 'info');
+      } else {
+        showAlert(`Proses selesai (${formatRibuan(finalResults.length)} baris). Data tanpa harga pasar OLX otomatis ditambahkan +Rp ${formatRibuan(maxAddon)} dari harga existing.`, 'info');
+      }
 
       if (triggerAutoDownload && document.getElementById('autoDownload').checked) {
         exportToExcel();
       }
     }
 
-    btnCompare.addEventListener('click', () => runComparison(true));
+    function updateStats(rows) {
+      let naik = 0, turun = 0, tetap = 0, noOlx = 0, dataBaru = 0;
 
-    ['priceBasis', 'roundStep', 'roundMode', 'dupStrategy'].forEach((id) => {
-      document.getElementById(id).addEventListener('change', () => {
-        if (hasilPerbandingan.length > 0) {
-          runComparison(false);
-        }
+      rows.forEach(r => {
+        if (r.STATUS === 'TIDAK ADA DI OLX') noOlx++;
+        if (r.STATUS === 'TIDAK ADA DI EXISTING') dataBaru++;
+
+        if (r.status_perubahan.startsWith('NAIK')) naik++;
+        else if (r.status_perubahan.startsWith('TURUN')) turun++;
+        else if (r.status_perubahan.startsWith('TETAP')) tetap++;
       });
-    });
 
-    function setFilterProgrammatically(filterCode) {
-      currentFilter = filterCode;
-      document.querySelectorAll('.filter-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.filter === filterCode);
-      });
-      currentPage = 1;
-      applyFilterAndRender();
-    }
-
-    function updateDashboard() {
-      const total = hasilPerbandingan.length;
-      const naik = hasilPerbandingan.filter(r => r.status_perubahan === 'NAIK').length;
-      const turun = hasilPerbandingan.filter(r => r.status_perubahan === 'TURUN').length;
-      const tetap = hasilPerbandingan.filter(r => r.status_perubahan === 'TETAP').length;
-      const dataBaru = hasilPerbandingan.filter(r => r.status_perubahan === 'DATA BARU').length;
-      const noOlx = total - (naik + turun + tetap + dataBaru);
-
-      document.getElementById('statTotal').textContent = formatRibuan(total);
+      document.getElementById('statTotal').textContent = formatRibuan(rows.length);
       document.getElementById('statNaik').textContent = formatRibuan(naik);
       document.getElementById('statTurun').textContent = formatRibuan(turun);
       document.getElementById('statTetap').textContent = formatRibuan(tetap);
       document.getElementById('statNoOlx').textContent = formatRibuan(noOlx);
       document.getElementById('statNew').textContent = formatRibuan(dataBaru);
-
-      document.getElementById('resultContainer').classList.remove('hidden');
-      renderCharts({ naik, turun, tetap, noOlx, dataBaru, total });
-      currentPage = 1;
-      applyFilterAndRender();
     }
 
-    function renderCharts(counts) {
-      if (typeof Chart === 'undefined') return;
+    function renderCharts(rows) {
+      renderStatusChart(rows);
+      renderDetailChart(rows);
+    }
 
-      // 1. Doughnut Chart Distribusi Status
-      const ctxStatus = document.getElementById('statusChart').getContext('2d');
+    function renderStatusChart(rows) {
+      let naik = 0, turun = 0, tetap = 0, noOlx = 0, dataBaru = 0;
+      rows.forEach(r => {
+        if (r.STATUS === 'TIDAK ADA DI OLX') {
+          noOlx++;
+        } else if (r.STATUS === 'TIDAK ADA DI EXISTING') {
+          dataBaru++;
+        } else if (r.status_perubahan === 'NAIK') {
+          naik++;
+        } else if (r.status_perubahan === 'TURUN') {
+          turun++;
+        } else {
+          tetap++;
+        }
+      });
+
+      const ctx = document.getElementById('statusChart').getContext('2d');
       if (statusChartInstance) statusChartInstance.destroy();
 
       const filterKeys = ['NAIK', 'TURUN', 'TETAP', 'NO_OLX', 'DATA_BARU'];
-      statusChartInstance = new Chart(ctxStatus, {
+
+      statusChartInstance = new Chart(ctx, {
         type: 'doughnut',
         data: {
           labels: ['Harga Naik', 'Harga Turun', 'Harga Tetap', 'Tidak Ada di OLX', 'Data Baru'],
           datasets: [{
-            data: [counts.naik, counts.turun, counts.tetap, counts.noOlx, counts.dataBaru],
-            backgroundColor: ['#16a34a', '#dc2626', '#64748b', '#d97706', '#4338ca'],
+            data: [naik, turun, tetap, noOlx, dataBaru],
+            backgroundColor: ['#16a34a', '#dc2626', '#64748b', '#f59e0b', '#4f46e5'],
             borderWidth: 2,
-            borderColor: '#ffffff',
-            hoverOffset: 8
+            borderColor: '#ffffff'
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '58%',
           onClick: (_, elements) => {
-            if (elements.length > 0) {
-              const idx = elements[0].index;
-              setFilterProgrammatically(filterKeys[idx]);
+            if (!elements.length) return;
+            const idx = elements[0].index;
+            const targetFilter = filterKeys[idx];
+            if (targetFilter) {
+              setActiveFilter(targetFilter);
             }
           },
           plugins: {
             legend: {
-              position: 'right',
-              labels: {
-                boxWidth: 13,
-                padding: 14,
-                font: { size: 12, weight: '600' },
-                color: '#334155'
-              }
+              position: 'bottom',
+              labels: { boxWidth: 12, font: { size: 12 } }
             },
             tooltip: {
               callbacks: {
-                label: (ctx) => {
-                  const val = ctx.raw || 0;
-                  const pct = counts.total ? ((val / counts.total) * 100).toFixed(1) : 0;
-                  return ` ${ctx.label}: ${formatRibuan(val)} unit (${pct}%)`;
-                }
+                label: (ctx) => ` ${ctx.label}: ${formatRibuan(ctx.raw)} unit`
               }
             }
           }
         }
       });
-
-      renderDetailChart();
     }
 
-    function renderDetailChart() {
-      if (typeof Chart === 'undefined' || !hasilPerbandingan.length) return;
+    function renderDetailChart(rows) {
       const mode = document.getElementById('chartDetailMode').value;
+      const ctx = document.getElementById('detailChart').getContext('2d');
+      if (detailChartInstance) detailChartInstance.destroy();
+
       const titleEl = document.getElementById('detailChartTitle');
       const subEl = document.getElementById('detailChartSub');
-      const ctxDetail = document.getElementById('detailChart').getContext('2d');
-
-      if (detailChartInstance) detailChartInstance.destroy();
 
       if (mode === 'BY_YEAR') {
         titleEl.textContent = 'Rata-Rata Harga per Tahun Produksi';
-        subEl.textContent = 'Perbandingan Harga Sehati, Harga OLX, dan Harga Tengah (data cocok)';
+        subEl.textContent = 'Perbandingan Harga Sehati, OLX, dan Harga Baru';
 
-        const yearMap = new Map();
-        hasilPerbandingan.forEach((r) => {
+        const byYear = new Map();
+        rows.forEach(r => {
           const yr = Number(r.tahun);
           if (!yr || yr < 1980 || yr > 2030) return;
-          if (r.harga_kendaraan_sehati <= 0 || r.harga_pasar_olx <= 0) return;
-
-          if (!yearMap.has(yr)) {
-            yearMap.set(yr, { sumSehati: 0, sumOlx: 0, sumTengah: 0, count: 0 });
+          if (!byYear.has(yr)) {
+            byYear.set(yr, { sumSehati: 0, cntSehati: 0, sumOlx: 0, cntOlx: 0, sumBaru: 0, cntBaru: 0 });
           }
-          const agg = yearMap.get(yr);
-          agg.sumSehati += r.harga_kendaraan_sehati;
-          agg.sumOlx += r.harga_pasar_olx;
-          agg.sumTengah += r.harga_tengah;
-          agg.count++;
+          const item = byYear.get(yr);
+          if (r.harga_kendaraan_sehati > 0) { item.sumSehati += r.harga_kendaraan_sehati; item.cntSehati++; }
+          if (r.harga_pasar_olx > 0) { item.sumOlx += r.harga_pasar_olx; item.cntOlx++; }
+          if (r.harga_baru > 0) { item.sumBaru += r.harga_baru; item.cntBaru++; }
         });
 
-        const sortedYears = Array.from(yearMap.keys()).sort((a, b) => a - b).slice(-14);
-        const avgSehati = sortedYears.map(y => Math.round(yearMap.get(y).sumSehati / yearMap.get(y).count));
-        const avgOlx = sortedYears.map(y => Math.round(yearMap.get(y).sumOlx / yearMap.get(y).count));
-        const avgTengah = sortedYears.map(y => Math.round(yearMap.get(y).sumTengah / yearMap.get(y).count));
+        const years = Array.from(byYear.keys()).sort((a, b) => a - b).slice(-15);
+        const avgSehati = years.map(y => {
+          const d = byYear.get(y);
+          return d.cntSehati ? Math.round(d.sumSehati / d.cntSehati) : null;
+        });
+        const avgOlx = years.map(y => {
+          const d = byYear.get(y);
+          return d.cntOlx ? Math.round(d.sumOlx / d.cntOlx) : null;
+        });
+        const avgBaru = years.map(y => {
+          const d = byYear.get(y);
+          return d.cntBaru ? Math.round(d.sumBaru / d.cntBaru) : null;
+        });
 
-        detailChartInstance = new Chart(ctxDetail, {
-          type: 'bar',
+        detailChartInstance = new Chart(ctx, {
+          type: 'line',
           data: {
-            labels: sortedYears.map(String),
+            labels: years.map(String),
             datasets: [
-              {
-                label: 'Harga Sehati (Existing)',
-                data: avgSehati,
-                backgroundColor: '#94a3b8',
-                borderRadius: 4
-              },
-              {
-                label: 'Harga Pasar OLX',
-                data: avgOlx,
-                backgroundColor: '#0ea5e9',
-                borderRadius: 4
-              },
-              {
-                label: 'Harga Tengah (Baru)',
-                data: avgTengah,
-                backgroundColor: '#1e40af',
-                borderRadius: 4
-              }
+              { label: 'Harga Sehati', data: avgSehati, borderColor: '#64748b', backgroundColor: '#64748b', tension: 0.25 },
+              { label: 'Harga OLX', data: avgOlx, borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.25 },
+              { label: 'Harga Baru', data: avgBaru, borderColor: '#1e40af', backgroundColor: '#1e40af', borderWidth: 2.5, tension: 0.25 }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
             scales: {
               y: {
-                ticks: { callback: (v) => 'Rp ' + formatJutaSingkat(v) },
-                grid: { color: '#f1f5f9' }
-              },
-              x: { grid: { display: false } }
+                ticks: { callback: (v) => formatJutaSingkat(v) }
+              }
             },
             plugins: {
-              legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
               tooltip: {
                 callbacks: {
-                  label: (ctx) => ` ${ctx.dataset.label}: Rp ${formatRibuan(ctx.raw)}`
+                  label: (c) => ` ${c.dataset.label}: Rp ${formatRibuan(c.raw)}`
                 }
               }
             }
@@ -1119,42 +1139,26 @@
         return;
       }
 
-      // Mode Top 10 Selisih (Naik / Turun / Gabungan)
-      const matched = hasilPerbandingan.filter(r => r.selisih_perubahan !== 0);
-      let items = [];
-
+      let sorted = rows.filter(r => r.harga_kendaraan_sehati > 0 && r.selisih_perubahan !== 0);
       if (mode === 'TOP_NAIK') {
         titleEl.textContent = 'Top 10 Kenaikan Harga Tertinggi';
-        subEl.textContent = 'Selisih positif terbesar antara Harga Baru dan Harga Sehati';
-        items = matched.filter(r => r.selisih_perubahan > 0)
-          .sort((a, b) => b.selisih_perubahan - a.selisih_perubahan)
-          .slice(0, 10);
+        subEl.textContent = 'Kendaraan dengan selisih kenaikan terbesar';
+        sorted = sorted.filter(r => r.selisih_perubahan > 0).sort((a, b) => b.selisih_perubahan - a.selisih_perubahan).slice(0, 10);
       } else if (mode === 'TOP_TURUN') {
         titleEl.textContent = 'Top 10 Penurunan Harga Terbesar';
-        subEl.textContent = 'Selisih negatif terdalam antara Harga Baru dan Harga Sehati';
-        items = matched.filter(r => r.selisih_perubahan < 0)
-          .sort((a, b) => a.selisih_perubahan - b.selisih_perubahan)
-          .slice(0, 10);
+        subEl.textContent = 'Kendaraan dengan selisih penurunan terbesar';
+        sorted = sorted.filter(r => r.selisih_perubahan < 0).sort((a, b) => a.selisih_perubahan - b.selisih_perubahan).slice(0, 10);
       } else {
-        titleEl.textContent = 'Top 10 Perubahan Harga Terbesar (Naik & Turun)';
-        subEl.textContent = '5 kenaikan tertinggi dan 5 penurunan terdalam';
-        const topUp = matched.filter(r => r.selisih_perubahan > 0)
-          .sort((a, b) => b.selisih_perubahan - a.selisih_perubahan)
-          .slice(0, 5);
-        const topDown = matched.filter(r => r.selisih_perubahan < 0)
-          .sort((a, b) => a.selisih_perubahan - b.selisih_perubahan)
-          .slice(0, 5);
-        items = topUp.concat(topDown);
+        titleEl.textContent = 'Top 10 Perubahan Terbesar (Naik & Turun)';
+        subEl.textContent = 'Berdasarkan nilai selisih perubahan absolut';
+        sorted = sorted.sort((a, b) => Math.abs(b.selisih_perubahan) - Math.abs(a.selisih_perubahan)).slice(0, 10);
       }
 
-      const labels = items.map(r => {
-        const shortModel = r.vehicle_model.length > 22 ? r.vehicle_model.slice(0, 22) + '…' : r.vehicle_model;
-        return `${shortModel} (${r.tahun})`;
-      });
-      const values = items.map(r => r.selisih_perubahan);
+      const labels = sorted.map(r => `${r.vehicle_model} (${r.tahun})`.slice(0, 28));
+      const values = sorted.map(r => r.selisih_perubahan);
       const colors = values.map(v => v >= 0 ? '#16a34a' : '#dc2626');
 
-      detailChartInstance = new Chart(ctxDetail, {
+      detailChartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
           labels,
@@ -1162,7 +1166,7 @@
             label: 'Selisih Perubahan (Rp)',
             data: values,
             backgroundColor: colors,
-            borderRadius: 5
+            borderRadius: 6
           }]
         },
         options: {
@@ -1171,30 +1175,14 @@
           maintainAspectRatio: false,
           scales: {
             x: {
-              ticks: { callback: (v) => (v > 0 ? '+' : '') + formatJutaSingkat(v) },
-              grid: { color: '#f1f5f9' }
-            },
-            y: {
-              ticks: { font: { size: 11 } },
-              grid: { display: false }
+              ticks: { callback: (v) => formatJutaSingkat(v) }
             }
           },
           plugins: {
             legend: { display: false },
             tooltip: {
               callbacks: {
-                title: (ctx) => {
-                  const item = items[ctx[0].dataIndex];
-                  return `${item.vehicle_id} - ${item.vehicle_model} (${item.tahun})`;
-                },
-                label: (ctx) => {
-                  const item = items[ctx.dataIndex];
-                  const sign = item.selisih_perubahan > 0 ? '+' : '';
-                  return [
-                    ` Selisih: ${sign}Rp ${formatRibuan(item.selisih_perubahan)}`,
-                    ` Sehati: Rp ${formatRibuan(item.harga_kendaraan_sehati)} → Baru: Rp ${formatRibuan(item.harga_baru)}`
-                  ];
-                }
+                label: (c) => ` Selisih: ${c.raw > 0 ? '+' : ''}Rp ${formatRibuan(c.raw)}`
               }
             }
           }
@@ -1202,153 +1190,149 @@
       });
     }
 
-    document.getElementById('chartDetailMode').addEventListener('change', renderDetailChart);
-
-    function getBadgeClass(statusPerubahan) {
-      if (statusPerubahan === 'NAIK') return 'badge-naik';
-      if (statusPerubahan === 'TURUN') return 'badge-turun';
-      if (statusPerubahan === 'TETAP') return 'badge-tetap';
-      if (statusPerubahan === 'DATA BARU') return 'badge-new';
-      return 'badge-missing';
+    function setActiveFilter(filterName) {
+      currentFilter = filterName;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === filterName);
+      });
+      applyFilterAndSearch();
     }
 
-    function applyFilterAndRender() {
-      const keyword = document.getElementById('searchInput').value.toLowerCase().trim();
+    function applyFilterAndSearch() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
 
-      filteredData = hasilPerbandingan.filter((row) => {
-        if (currentFilter === 'NAIK' && row.status_perubahan !== 'NAIK') return false;
-        if (currentFilter === 'TURUN' && row.status_perubahan !== 'TURUN') return false;
-        if (currentFilter === 'TETAP' && row.status_perubahan !== 'TETAP') return false;
-        if (currentFilter === 'DATA_BARU' && row.status_perubahan !== 'DATA BARU') return false;
-        if (currentFilter === 'NO_OLX' && ['NAIK', 'TURUN', 'TETAP', 'DATA BARU'].includes(row.status_perubahan)) return false;
+      filteredData = hasilPerbandingan.filter(row => {
+        if (currentFilter === 'NAIK' && !row.status_perubahan.startsWith('NAIK')) return false;
+        if (currentFilter === 'TURUN' && !row.status_perubahan.startsWith('TURUN')) return false;
+        if (currentFilter === 'TETAP' && !row.status_perubahan.startsWith('TETAP')) return false;
+        if (currentFilter === 'NO_OLX' && row.STATUS !== 'TIDAK ADA DI OLX') return false;
+        if (currentFilter === 'DATA_BARU' && row.STATUS !== 'TIDAK ADA DI EXISTING') return false;
 
         if (keyword) {
-          const hay = `${row.vehicle_id} ${row.vehicle_model} ${row.tahun}`.toLowerCase();
+          const hay = `${row.vehicle_id} ${row.vehicle_model} ${row.tahun} ${row.status_perubahan} ${row.STATUS}`.toLowerCase();
           if (!hay.includes(keyword)) return false;
         }
         return true;
       });
 
+      currentPage = 1;
       renderTablePage();
+    }
+
+    function getBadgeClass(statusPerubahan, statusData) {
+      if (statusData === 'TIDAK ADA DI EXISTING') return 'badge-new';
+      if (statusData === 'TIDAK ADA DI OLX') return 'badge-missing';
+      if (statusPerubahan.startsWith('NAIK')) return 'badge-naik';
+      if (statusPerubahan.startsWith('TURUN')) return 'badge-turun';
+      return 'badge-tetap';
     }
 
     function renderTablePage() {
       const tbody = document.getElementById('tableBody');
-      const totalRows = filteredData.length;
-      const totalPages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+      const total = filteredData.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
       if (currentPage > totalPages) currentPage = totalPages;
 
       const startIdx = (currentPage - 1) * PAGE_SIZE;
-      const endIdx = Math.min(startIdx + PAGE_SIZE, totalRows);
-      const pageRows = filteredData.slice(startIdx, endIdx);
+      const endIdx = Math.min(startIdx + PAGE_SIZE, total);
+      const slice = filteredData.slice(startIdx, endIdx);
 
-      tbody.innerHTML = pageRows.map((r, idx) => `
-        <tr>
-          <td>${formatRibuan(startIdx + idx + 1)}</td>
-          <td>${r.vehicle_id}</td>
-          <td>${r.vehicle_model}</td>
-          <td>${r.tahun}</td>
-          <td class="num">${formatRibuan(r.harga_kendaraan_sehati)}</td>
-          <td class="num">${formatRibuan(r.harga_pasar_olx)}</td>
-          <td class="num" style="color:#1e40af;font-weight:600;">${formatRibuan(r.harga_tengah)}</td>
-          <td class="num"><strong>${formatRibuan(r.harga_baru)}</strong></td>
-          <td class="num">${r.selisih_perubahan > 0 ? '+' : ''}${formatRibuan(r.selisih_perubahan)}</td>
-          <td><span class="badge ${getBadgeClass(r.status_perubahan)}">${r.status_perubahan}</span></td>
-          <td>${r.STATUS}</td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = slice.map((r, idx) => {
+        const badgeCls = getBadgeClass(r.status_perubahan, r.STATUS);
+        const selisihText = r.selisih_perubahan > 0
+          ? `+${formatRibuan(r.selisih_perubahan)}`
+          : formatRibuan(r.selisih_perubahan);
 
-      document.getElementById('pageInfo').textContent = totalRows
-        ? `Menampilkan ${formatRibuan(startIdx + 1)} - ${formatRibuan(endIdx)} dari ${formatRibuan(totalRows)} baris`
-        : 'Tidak ada data yang cocok dengan filter';
-      document.getElementById('pageNumberText').textContent = `Halaman ${formatRibuan(currentPage)} / ${formatRibuan(totalPages)}`;
+        return `
+          <tr>
+            <td>${startIdx + idx + 1}</td>
+            <td>${r.vehicle_id || '-'}</td>
+            <td>${r.vehicle_model || '-'}</td>
+            <td>${r.tahun || '-'}</td>
+            <td class="num">${formatRibuan(r.harga_kendaraan_sehati)}</td>
+            <td class="num">${formatRibuan(r.harga_pasar_olx)}</td>
+            <td class="num">${formatRibuan(r.harga_tengah)}</td>
+            <td class="num"><strong>${formatRibuan(r.harga_baru)}</strong></td>
+            <td class="num">${selisihText}</td>
+            <td><span class="badge ${badgeCls}">${r.status_perubahan}</span></td>
+            <td>${r.STATUS}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('pageInfo').textContent = total === 0
+        ? 'Menampilkan 0 - 0 dari 0 baris'
+        : `Menampilkan ${formatRibuan(startIdx + 1)} - ${formatRibuan(endIdx)} dari ${formatRibuan(total)} baris`;
+
+      document.getElementById('pageNumberText').textContent = `Halaman ${currentPage} / ${totalPages}`;
       document.getElementById('btnPrevPage').disabled = currentPage <= 1;
       document.getElementById('btnNextPage').disabled = currentPage >= totalPages;
     }
 
     function exportToExcel() {
       if (!hasilPerbandingan.length) return;
-
       const includeMid = document.getElementById('includeMidCol').checked;
 
-      const headers = includeMid
-        ? [
-            'vehicle_id',
-            'vehicle_model',
-            'tahun',
-            'harga_kendaraan_sehati',
-            'harga_pasar_olx',
-            'harga_tengah',
-            'harga_baru',
-            'selisih_perubahan',
-            'status_perubahan',
-            'STATUS'
-          ]
-        : [
-            'vehicle_id',
-            'vehicle_model',
-            'tahun',
-            'harga_kendaraan_sehati',
-            'harga_pasar_olx',
-            'harga_baru',
-            'selisih_perubahan',
-            'status_perubahan',
-            'STATUS'
-          ];
-
-      const exportRows = hasilPerbandingan.map((row) => {
-        const obj = {};
-        headers.forEach((h) => { obj[h] = row[h]; });
+      const exportRows = hasilPerbandingan.map(r => {
+        const obj = {
+          vehicle_id: r.vehicle_id,
+          vehicle_model: r.vehicle_model,
+          tahun: r.tahun,
+          harga_kendaraan_sehati: r.harga_kendaraan_sehati,
+          harga_pasar_olx: r.harga_pasar_olx
+        };
+        if (includeMid) {
+          obj.harga_tengah = r.harga_tengah;
+        }
+        obj.harga_baru = r.harga_baru;
+        obj.selisih_perubahan = r.selisih_perubahan;
+        obj.status_perubahan = r.status_perubahan;
+        obj.STATUS = r.STATUS;
         return obj;
       });
 
-      const worksheet = XLSX.utils.json_to_sheet(exportRows, { header: headers });
+      const ws = XLSX.utils.json_to_sheet(exportRows);
 
-      const priceHeaders = ['harga_kendaraan_sehati', 'harga_pasar_olx', 'harga_tengah', 'harga_baru'];
-      headers.forEach((h, colIdx) => {
-        const colLetter = XLSX.utils.encode_col(colIdx);
-        if (priceHeaders.includes(h)) {
-          for (let r = 2; r <= exportRows.length + 1; r++) {
-            const ref = `${colLetter}${r}`;
-            if (worksheet[ref] && typeof worksheet[ref].v === 'number') {
-              worksheet[ref].z = '#,##0';
-            }
+      // Format angka pemisah ribuan pada kolom harga
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      const priceColIndices = includeMid ? [3, 4, 5, 6, 7] : [3, 4, 5, 6];
+      for (let R = 1; R <= range.e.r; ++R) {
+        priceColIndices.forEach(C => {
+          const cellRef = XLSX.utils.encode_cell({ r: R, c: C });
+          if (ws[cellRef] && typeof ws[cellRef].v === 'number') {
+            ws[cellRef].z = '#,##0';
           }
-        } else if (h === 'selisih_perubahan') {
-          for (let r = 2; r <= exportRows.length + 1; r++) {
-            const ref = `${colLetter}${r}`;
-            if (worksheet[ref] && typeof worksheet[ref].v === 'number') {
-              worksheet[ref].z = '+#,##0;-#,##0;0';
-            }
-          }
-        }
-      });
+        });
+      }
 
-      worksheet['!cols'] = headers.map((h) => {
-        if (h === 'vehicle_model') return { wch: 34 };
-        if (h === 'tahun') return { wch: 10 };
-        if (h === 'vehicle_id') return { wch: 16 };
-        return { wch: 24 };
-      });
-
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'HASIL_PERBANDINGAN');
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Hasil_Perbandingan');
 
       const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(workbook, `HASIL_HARGA_PASAR_${today}.xlsx`);
+      XLSX.writeFile(wb, `Hasil_Perbandingan_Harga_Pasar_${today}.xlsx`);
     }
 
+    // Event Listeners
+    btnCompare.addEventListener('click', () => runComparison(true));
     btnDownload.addEventListener('click', exportToExcel);
 
-    document.getElementById('filterTabs').addEventListener('click', (e) => {
-      if (!e.target.classList.contains('filter-btn')) return;
-      setFilterProgrammatically(e.target.dataset.filter);
+    ['priceBasis', 'missingOlxAddon', 'roundStep', 'roundMode', 'dupStrategy'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => {
+        if (dataExisting && dataEksternal && hasilPerbandingan.length > 0) {
+          runComparison(false);
+        }
+      });
     });
 
-    document.getElementById('searchInput').addEventListener('input', () => {
-      currentPage = 1;
-      applyFilterAndRender();
+    document.getElementById('chartDetailMode').addEventListener('change', () => {
+      if (hasilPerbandingan.length > 0) renderDetailChart(hasilPerbandingan);
     });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => setActiveFilter(btn.dataset.filter));
+    });
+
+    document.getElementById('searchInput').addEventListener('input', applyFilterAndSearch);
 
     document.getElementById('btnPrevPage').addEventListener('click', () => {
       if (currentPage > 1) {
@@ -1377,22 +1361,10 @@
       document.getElementById('statusExisting').textContent = '';
       document.getElementById('statusEksternal').textContent = '';
       document.getElementById('resultContainer').classList.add('hidden');
-      if (statusChartInstance) { statusChartInstance.destroy(); statusChartInstance = null; }
-      if (detailChartInstance) { detailChartInstance.destroy(); detailChartInstance = null; }
       btnCompare.disabled = true;
       btnDownload.disabled = true;
       clearAlert();
     });
   </script>
-  <script>
-  document.addEventListener('contextmenu', e => e.preventDefault());
-  document.onkeydown = function(e) {
-    if (e.keyCode === 123 || // F12
-       (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74)) || // Ctrl+Shift+I / J
-       (e.ctrlKey && e.keyCode === 85)) { // Ctrl+U
-      return false;
-    }
-  };
-</script>
 </body>
 </html>
