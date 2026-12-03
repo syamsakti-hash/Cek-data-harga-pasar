@@ -164,9 +164,14 @@
       color: #166534;
     }
 
-    .conn-badge.loading {
+    .conn-badge.empty-connected {
       background: #fef3c7;
       color: #92400e;
+    }
+
+    .conn-badge.loading {
+      background: #e0f2fe;
+      color: #075985;
     }
 
     .online-input-row {
@@ -704,7 +709,6 @@
   </div>
 
   <script>
-    // Opsional: Tempel URL Google Apps Script / Google Sheets CSV permanen di sini agar langsung terkoneksi saat halaman dibuka
     const DEFAULT_PRICELIST_URL = "https://script.google.com/macros/s/AKfycbxIxfqclpUIOyeQYOSSymiJa1rG5GckXdKBmbp72TU7wc9sUzO-h4a0s4RGE3FKs8ol/exec";
     const STORAGE_KEY_URL = "sehati_online_pricelist_url_v1";
 
@@ -829,7 +833,6 @@
         .trim();
     }
 
-    // Batas minimum & maksimum wajar berdasarkan segmen kendaraan (menangkap salah ketik kurang/lebih nol)
     function getSegmentBounds(model) {
       const m = normalizeModelName(model);
       if (!m) return { min: 2500000, max: Infinity };
@@ -841,7 +844,7 @@
         'REVO', 'SUPRA X', 'BLADE', 'VEGA', 'JUPITER Z', 'SMASH', 'SHOGUN'
       ];
       if (entryMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 3500000, max: 35000000 }; // Motor entry-level: 3,5 jt - 35 jt
+        return { min: 3500000, max: 35000000 };
       }
 
       const midMotorKeywords = [
@@ -852,7 +855,7 @@
         'GSX R150', 'GSX S150', 'SATRIA', 'KLX 150', 'KLX150', 'D TRACKER'
       ];
       if (midMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 6000000, max: 60000000 }; // Motor 150-160cc: 6 jt - 60 jt
+        return { min: 6000000, max: 60000000 };
       }
 
       return { min: 2500000, max: Infinity };
@@ -864,7 +867,6 @@
       return price >= bounds.min && price <= bounds.max;
     }
 
-    // Validasi harga terhadap batas segmen & harga pembanding wajar
     function isPriceUnreasonable(price, refPrice, model, ratioLimit) {
       if (price <= 0) return true;
       if (ratioLimit <= 0) return false;
@@ -881,7 +883,6 @@
       return false;
     }
 
-    // Ekstrak kolom fleksibel dari sumber Pricelist Online (Google Sheets / Apps Script / CSV)
     function extractOnlineRow(rawRow) {
       const r = normalizeRowKeys(rawRow);
       const id = String(r.VEHICLE_ID || r.ID || r.KODE || '').trim();
@@ -895,17 +896,17 @@
       return { vehicle_id: id, vehicle_model: model, tahun, price };
     }
 
-    // Tarik data Pricelist langsung dari URL Web / Google Apps Script / Google Sheets CSV
     async function connectOnlinePricelist(url, silent = false) {
       const cleanUrl = String(url || '').trim();
       const badge = document.getElementById('onlineConnBadge');
       const detail = document.getElementById('onlineStatusDetail');
+      clearAlert();
 
       if (!cleanUrl) {
         onlinePricelistRows = [];
         badge.className = 'conn-badge';
         badge.textContent = 'Belum Terhubung';
-        detail.textContent = 'Otomatis digunakan sebagai acuan pembanding jika harga di file Sehati atau OLX tidak masuk akal / kosong.';
+        detail.textContent = 'Otomatis digunakan sebagai acuan pembanding jika harga di file Sehati atau OLX tidak masuk akal / kosong. URL tersimpan otomatis di browser.';
         return;
       }
 
@@ -919,11 +920,15 @@
         const rawText = await res.text();
 
         let parsedList = [];
+        let isValidEmptyEndpoint = false;
         const trimmed = rawText.trim();
 
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
           const json = JSON.parse(trimmed);
           const arr = Array.isArray(json) ? json : (json.data || json.rows || json.pricelist || []);
+          if (json.status === 'ok' && Array.isArray(arr) && arr.length === 0) {
+            isValidEmptyEndpoint = true;
+          }
           parsedList = arr.map(extractOnlineRow).filter(x => x.price > 0 && (x.vehicle_id || x.vehicle_model));
         } else {
           const firstLine = trimmed.split(/\r?\n/)[0] || '';
@@ -931,18 +936,30 @@
           const wb = XLSX.read(trimmed, { type: 'string', FS: sep });
           const ws = wb.Sheets[wb.SheetNames[0]];
           const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+          const upperHeader = firstLine.toUpperCase();
+          if (rows.length === 0 && (upperHeader.includes('MODEL') || upperHeader.includes('HARGA'))) {
+            isValidEmptyEndpoint = true;
+          }
           parsedList = rows.map(extractOnlineRow).filter(x => x.price > 0 && (x.vehicle_id || x.vehicle_model));
         }
 
-        if (!parsedList.length) {
-          throw new Error('Data kosong atau kolom MODEL / TAHUN / HARGA tidak ditemukan.');
+        if (!parsedList.length && !isValidEmptyEndpoint) {
+          throw new Error('Format header tidak sesuai. Pastikan baris 1 berisi kolom: VEHICLE_ID, VEHICLE_MODEL, TAHUN, HARGA_REFERENSI.');
         }
 
         onlinePricelistRows = parsedList;
         localStorage.setItem(STORAGE_KEY_URL, cleanUrl);
-        badge.className = 'conn-badge connected';
-        badge.textContent = `Terkoneksi (${formatRibuan(parsedList.length)} data)`;
-        detail.textContent = `✓ Sumber Pricelist Online aktif & siap digunakan sebagai referensi otomatis.`;
+
+        if (parsedList.length === 0) {
+          badge.className = 'conn-badge empty-connected';
+          badge.textContent = 'Terkoneksi (0 baris)';
+          detail.textContent = '✓ Koneksi ke Google Sheets berhasil, namun baris ke-2 ke bawah masih kosong. Silakan isi data kendaraan di Sheet lalu klik Hubungkan & Sync.';
+        } else {
+          badge.className = 'conn-badge connected';
+          badge.textContent = `Terkoneksi (${formatRibuan(parsedList.length)} data)`;
+          detail.textContent = `✓ Sumber Pricelist Online aktif (${formatRibuan(parsedList.length)} baris referensi) & siap digunakan otomatis.`;
+        }
 
         if (!silent && dataExisting && dataEksternal && hasilPerbandingan.length > 0) {
           runComparison(false);
@@ -951,7 +968,7 @@
         onlinePricelistRows = [];
         badge.className = 'conn-badge';
         badge.textContent = 'Gagal Terhubung';
-        detail.textContent = `Gagal memuat dari URL: ${err.message}. Pastikan Google Apps Script di-deploy "Anyone" atau Google Sheet dipublikasikan sebagai CSV.`;
+        detail.textContent = `Gagal memuat dari URL: ${err.message}`;
         if (!silent) {
           showAlert(`Koneksi Pricelist Online gagal: ${err.message}`);
         }
@@ -1079,7 +1096,6 @@
       const maxAddon = Math.min(Number(document.getElementById('missingOlxAddon').value) || 0, 1000000);
       const outlierRatio = Number(document.getElementById('outlierRatio').value) || 0;
 
-      // 0. Indeks Pricelist Online (Web / Google Sheets) jika terkoneksi
       const onlineByKey = new Map();
       const onlineByModelYear = new Map();
       const onlineByModelOnly = new Map();
@@ -1104,10 +1120,7 @@
         }
       });
 
-      // 1. Kumpulkan data Existing
       const mapExisting = new Map();
-      let dupExistingCount = 0;
-
       dataExisting.forEach((row) => {
         const id = String(row.VEHICLE_ID || '').trim();
         const model = String(row.VEHICLE_MODEL || '').trim();
@@ -1125,7 +1138,6 @@
             prices: [hargaSehati]
           });
         } else {
-          dupExistingCount++;
           const prev = mapExisting.get(key);
           prev.prices.push(hargaSehati);
           if (!prev.vehicle_id && id) prev.vehicle_id = id;
@@ -1133,10 +1145,7 @@
         }
       });
 
-      // 2. Kumpulkan data Eksternal OLX
       const mapEksternal = new Map();
-      let dupEksternalCount = 0;
-
       dataEksternal.forEach((row) => {
         const id = String(row.VEHICLE_ID || '').trim();
         const model = String(row.VEHICLE_MODEL || '').trim();
@@ -1154,7 +1163,6 @@
             prices: [hargaOlx]
           });
         } else {
-          dupEksternalCount++;
           const prev = mapEksternal.get(key);
           prev.prices.push(hargaOlx);
           if (!prev.vehicle_id && id) prev.vehicle_id = id;
@@ -1162,7 +1170,6 @@
         }
       });
 
-      // 3. Bangun kamus populasi wajar (Model+Tahun & Model saja) dari kandidat yang lolos batas segmen
       const poolModelYear = new Map();
       const poolModelOnly = new Map();
 
@@ -1191,13 +1198,11 @@
         if (validSeg.length) registerPool(item.vehicle_model, item.tahun, Math.max(...validSeg));
       });
 
-      // Pencari sumber referensi wajar berjenjang (Online -> Model+Tahun sama -> Estimasi tahun terdekat)
       function findTrustedReference(key, model, tahun, excludePrice = 0) {
         const normM = normalizeModelName(model);
         const myKey = `${normM}__${tahun}`;
         const targetYr = Number(tahun) || 0;
 
-        // A. Pricelist Online (Key persis sama)
         if (onlineByKey.has(key)) {
           const med = Math.round(aggregatePrices(onlineByKey.get(key), 'MEDIAN'));
           if (med > 0 && med !== excludePrice) {
@@ -1205,7 +1210,6 @@
           }
         }
 
-        // B. Pricelist Online (Model & Tahun sama)
         if (onlineByModelYear.has(myKey)) {
           const med = Math.round(aggregatePrices(onlineByModelYear.get(myKey), 'MEDIAN'));
           if (med > 0 && med !== excludePrice) {
@@ -1213,7 +1217,6 @@
           }
         }
 
-        // C. Populasi Model & Tahun sama di dataset
         if (poolModelYear.has(myKey)) {
           const candidates = poolModelYear.get(myKey).filter(p => p !== excludePrice);
           if (candidates.length > 0) {
@@ -1222,7 +1225,6 @@
           }
         }
 
-        // D. Estimasi dari tahun terdekat (prioritas Pricelist Online lalu dataset, ±5% per tahun)
         if (targetYr > 0 && normM) {
           const combinedPool = [
             ...(onlineByModelOnly.get(normM) || []),
@@ -1258,14 +1260,12 @@
         const rawSehati = Math.round(aggregatePrices(master.prices, dupStrategy));
         const allPositiveOlx = ext ? ext.prices.filter(p => p > 0) : [];
 
-        // Tentukan acuan pembanding awal untuk menguji kewajaran Sehati & OLX secara simetris
         const normM = normalizeModelName(modelName);
         const myKey = `${normM}__${tahunVal}`;
         const onlineRef = (onlineByKey.get(key) || onlineByModelYear.get(myKey) || []);
         const segValidOlx = allPositiveOlx.filter(p => passesSegmentBounds(p, modelName));
         const segValidSehati = passesSegmentBounds(rawSehati, modelName) ? [rawSehati] : [];
 
-        // Benchmark diambil dari median sumber-sumber yang lolos batas segmen
         const benchmarkCandidates = [
           ...onlineRef,
           ...(segValidOlx.length ? [Math.max(...segValidOlx)] : []),
@@ -1275,11 +1275,9 @@
           ? Math.round(aggregatePrices(benchmarkCandidates, 'MEDIAN'))
           : 0;
 
-        // 1. Uji kewajaran Harga Sehati
         const isSehatiInvalid = rawSehati > 0 && isPriceUnreasonable(rawSehati, benchmarkPrice, modelName, outlierRatio);
         const validSehati = isSehatiInvalid ? 0 : rawSehati;
 
-        // 2. Uji kewajaran Kandidat OLX (jika ada duplikat valid, ambil harga tertinggi)
         const validOlxList = allPositiveOlx.filter(p => !isPriceUnreasonable(p, benchmarkPrice, modelName, outlierRatio));
         const validOlx = validOlxList.length > 0 ? Math.max(...validOlxList) : 0;
         const isOlxInvalid = allPositiveOlx.length > 0 && validOlx === 0;
@@ -1292,7 +1290,6 @@
         let statusPerubahan = '';
         let statusData = '';
 
-        // KASUS A: Keduanya Valid (Normal)
         if (validSehati > 0 && validOlx > 0) {
           const rawMid = (validSehati + validOlx) / 2;
           hargaTengah = bulatkanAntiKeriting(rawMid);
@@ -1300,9 +1297,7 @@
           selisih = hargaBaru - validSehati;
           statusPerubahan = selisih > 0 ? 'NAIK' : (selisih < 0 ? 'TURUN' : 'TETAP');
           statusData = 'DITEMUKAN';
-        }
-        // KASUS B: Harga Sehati Tidak Masuk Akal (misal 179 juta), tapi Harga OLX Valid
-        else if (isSehatiInvalid && validOlx > 0) {
+        } else if (isSehatiInvalid && validOlx > 0) {
           anomalyAdjustedCount++;
           const ref = findTrustedReference(key, modelName, tahunVal, rawSehati);
           if (ref && priceBasis === 'TENGAH') {
@@ -1315,9 +1310,7 @@
           selisih = hargaBaru - rawSehati;
           statusPerubahan = `ANOMALI SEHATI (${formatJutaSingkat(rawSehati)}) -> PAKAI OLX`;
           statusData = 'ANOMALI DISESUAIKAN';
-        }
-        // KASUS C: Harga OLX Tidak Masuk Akal, tapi Harga Sehati Valid
-        else if (validSehati > 0 && isOlxInvalid) {
+        } else if (validSehati > 0 && isOlxInvalid) {
           anomalyAdjustedCount++;
           const badOlx = Math.max(...allPositiveOlx);
           const alt = findTrustedReference(key, modelName, tahunVal, badOlx);
@@ -1336,9 +1329,7 @@
             statusPerubahan = `ANOMALI OLX (${formatJutaSingkat(badOlx)}) -> FALLBACK EXISTING`;
           }
           statusData = 'ANOMALI DISESUAIKAN';
-        }
-        // KASUS D: Sehati Valid, Tidak Ada Data OLX (atau OLX = 0)
-        else if (validSehati > 0 && !isOlxInvalid && validOlx === 0) {
+        } else if (validSehati > 0 && !isOlxInvalid && validOlx === 0) {
           const onlineExact = findTrustedReference(key, modelName, tahunVal, 0);
           if (onlineExact && (onlineExact.source === 'PRICELIST WEB/SHEETS')) {
             hargaOlxFinal = onlineExact.price;
@@ -1356,17 +1347,13 @@
             statusPerubahan = fb.statusPerubahan;
             statusData = 'TIDAK ADA DI OLX';
           }
-        }
-        // KASUS E: Sehati Kosong, OLX Valid
-        else if (rawSehati === 0 && validOlx > 0) {
+        } else if (rawSehati === 0 && validOlx > 0) {
           hargaTengah = bulatkanAntiKeriting(validOlx);
           hargaBaru = hargaTengah;
           selisih = 0;
           statusPerubahan = 'HARGA EXISTING KOSONG';
           statusData = 'DITEMUKAN';
-        }
-        // KASUS F: Keduanya Anomali / Kosong -> Cari dari Pricelist Online / Estimasi Model, jika gagal -> Perlu Cek Manual
-        else {
+        } else {
           const alt = findTrustedReference(key, modelName, tahunVal, rawSehati);
           if (alt && alt.price > 0) {
             anomalyAdjustedCount++;
@@ -1402,7 +1389,6 @@
         });
       });
 
-      // Data baru yang hanya ada di OLX
       mapEksternal.forEach((ext, key) => {
         if (matchedEksternalKeys.has(key)) return;
 
@@ -1879,7 +1865,6 @@
       clearAlert();
     });
 
-    // Auto-connect Pricelist Online saat halaman dimuat
     window.addEventListener('DOMContentLoaded', () => {
       const savedUrl = localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_PRICELIST_URL;
       if (savedUrl) {
