@@ -426,14 +426,14 @@
     <header>
       <div class="header-title-group">
         <h1>Pembanding Harga Pasar Kendaraan</h1>
-        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) terintegrasi <strong>Google Custom Search API via Apps Script</strong> untuk menarik harga wajar otomatis ke Google Sheets saat terdeteksi anomali, lengkap dengan <strong>Harga Tengah</strong> &amp; pembulatan anti-keriting.</p>
+        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) terintegrasi <strong>Google Apps Script</strong> untuk menarik harga wajar otomatis ke Google Sheets saat terdeteksi anomali, lengkap dengan <strong>Harga Tengah</strong> &amp; pembulatan anti-keriting.</p>
       </div>
     </header>
 
-    <!-- Koneksi Google Apps Script (Google Custom Search API) -->
+    <!-- Koneksi Google Apps Script -->
     <div class="online-source-panel">
       <div class="online-header">
-        <h3>Koneksi Google Apps Script (Google Custom Search API Gratis + Simpan Otomatis ke Sheets)</h3>
+        <h3>Koneksi Google Apps Script (Penarik Harga Web Otomatis + Simpan Permanen ke Sheets)</h3>
         <span class="conn-badge" id="onlineConnBadge">Belum Terhubung</span>
       </div>
       <div class="online-input-row">
@@ -446,7 +446,7 @@
         <button class="btn-outline" id="btnClearGs">Putus</button>
       </div>
       <div class="online-hint" id="onlineStatusDetail">
-        Saat tombol <strong>Bandingkan &amp; Proses Data</strong> diklik, model dengan harga tidak masuk akal (misal Tiger 70/299 juta) otomatis dicari via Google API dan disimpan permanen ke tab <code>Cache_Pricelist</code>.
+        Saat tombol <strong>Bandingkan &amp; Proses Data</strong> diklik, model dengan harga tidak masuk akal (misal Tiger, RX King, atau tahun tua di atas batas segmen) otomatis dicari dan disimpan permanen ke tab <code>Cache_Pricelist</code>.
       </div>
     </div>
 
@@ -678,12 +678,13 @@
   </div>
 
   <script>
+    // Tempel URL Web App Apps Script kamu di sini jika ingin permanen lintas perangkat
     const DEFAULT_GS_URL = "https://script.google.com/macros/s/AKfycbxIxfqclpUIOyeQYOSSymiJa1rG5GckXdKBmbp72TU7wc9sUzO-h4a0s4RGE3FKs8ol/exec";
     const STORAGE_KEY_GS_URL = "sehati_gs_google_api_url_v3";
 
     let dataExisting = null;
     let dataEksternal = null;
-    let externalFetchedCache = new Map(); // Cache dari Google Sheets + hasil tarikan Google API
+    let externalFetchedCache = new Map();
     let hasilPerbandingan = [];
     let filteredData = [];
     let currentFilter = 'ALL';
@@ -792,49 +793,87 @@
         .trim();
     }
 
-    // Batas wajar berdasarkan segmen kendaraan & tahun produksi
+    // Batas wajar berdasarkan segmen kendaraan & tahun produksi (termasuk RX King & tahun tua)
     function getSegmentBounds(model, tahun = 0) {
       const m = normalizeModelName(model);
       const yr = Number(tahun) || 0;
-      const isOldGen = yr > 0 && yr <= 2016;
+      const isVeryOld = yr > 0 && yr <= 2012;
+      const isOldGen = yr > 0 && yr <= 2017;
 
       if (!m) return { min: 2500000, max: 2000000000 };
 
-      // 1. Motor Bebek, Matic Kecil & Komuter 110-125cc
+      // 1. RX King & Motor 2-Tak Klasik (Tolak harga gorengan/kolektor 50jt - 150jt)
+      const twoStrokeClassicKeywords = [
+        'RX KING', 'RXKING', 'RX K', 'RXK', 'RX S', 'RXS', 'RX SPECIAL', 'YT 115', 'YT115',
+        'F1ZR', 'FIZ R', 'FIZR', 'FORCE 1', 'FORCE1', 'ALFA', 'SIGMA', 'TIARA', 'TOUCH',
+        'SATRIA 120', 'SATRIA RU', 'SATRIA HIU', 'SATRIA LUMBA', 'TORNADO', 'BRAVO',
+        'RC 100', 'RC100', 'RC 80', 'RC80', 'RGR', 'NSR'
+      ];
+      if (twoStrokeClassicKeywords.some(kw => m.includes(kw))) {
+        return { min: 4000000, max: 28000000 };
+      }
+
+      // 2. Motor Bebek, Matic Kecil & Motor Klasik Tahun Tua
       const entryMotorKeywords = [
+        'ASTREA', 'GRAND', 'IMPRESSA', 'LEGENDA', 'PRIMA', 'STAR', 'C70', 'C 70', 'SUPERCUB',
+        'KIRANA', 'KARISMA', 'WIN 100', 'WIN100', 'HONDA WIN', 'CB 100', 'CB100', 'CB 125', 'CB125',
+        'GL 100', 'GL100', 'GL PRO', 'GL MAX', 'NEOTECH',
         'BEAT', 'SCOOPY', 'GENIO', 'VARIO 110', 'VARIO 125', 'SPACY',
-        'MIO', 'GEAR 125', 'FREEGO', 'FINO', 'XRIDE', 'X RIDE', 'FAZZIO', 'FILANO', 'SOUL GT',
-        'NEX', 'ADDRESS', 'SKYDRIVE', 'SPIN',
-        'REVO', 'SUPRA X', 'SUPRA FIT', 'BLADE', 'VEGA', 'JUPITER Z', 'JUPITER MX', 'SMASH', 'SHOGUN',
-        'VERZA', 'THUNDER', 'GL PRO', 'GL MAX', 'GL 100'
+        'MIO', 'NOUVO', 'GEAR 125', 'FREEGO', 'FINO', 'XRIDE', 'X RIDE', 'FAZZIO', 'FILANO', 'SOUL GT',
+        'NEX', 'ADDRESS', 'SKYDRIVE', 'SPIN', 'SKYWAVE', 'HAYATE', 'LETS',
+        'REVO', 'SUPRA', 'BLADE', 'VEGA', 'CRYPTON', 'JUPITER', 'SMASH', 'SHOGUN', 'ARASHI', 'AXELO',
+        'VERZA', 'THUNDER', 'PULSAR', 'MINERVA'
       ];
       if (entryMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 3000000, max: isOldGen ? 18000000 : 28000000 };
+        if (isVeryOld) return { min: 2500000, max: 14000000 };
+        if (isOldGen) return { min: 3500000, max: 18000000 };
+        return { min: 5000000, max: 26000000 };
       }
 
-      // 2. Motor Naked/Sport/Matic Menengah (Tiger, MegaPro, Vixion, CB150, Vario 150/160, PCX, NMAX, Aerox, KLX, CRF)
+      // 3. Motor Naked, Sport 150cc & Matic Menengah
       const midMotorKeywords = [
-        'TIGER', 'GL 200', 'MEGAPRO', 'MEGA PRO', 'SCORPIO', 'BYSON',
+        'TIGER', 'GL 200', 'GL200', 'MEGAPRO', 'MEGA PRO', 'SCORPIO', 'BYSON',
         'VARIO 150', 'VARIO 160', 'PCX', 'ADV 150', 'ADV 160', 'STYLO',
         'NMAX', 'N MAX', 'AEROX', 'LEXI',
-        'CBR 150', 'CBR150', 'CB150', 'CB 150', 'CRF 150', 'CRF150', 'SONIC', 'MX KING',
+        'CBR 150', 'CBR150', 'CB150', 'CB 150', 'CRF 150', 'CRF150', 'SONIC', 'CS1', 'CS 1', 'MX KING',
         'R15', 'VIXION', 'MT15', 'MT 15', 'XSR 155', 'WR 155', 'WR155',
-        'GSX R150', 'GSX S150', 'SATRIA', 'KLX', 'D TRACKER'
+        'GSX', 'SATRIA F', 'SATRIA FU', 'KLX', 'D TRACKER', 'DTRACKER', 'W175', 'W 175'
       ];
       if (midMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 5000000, max: isOldGen ? 32000000 : 45000000 };
+        if (isVeryOld) return { min: 4500000, max: 22000000 };
+        if (isOldGen) return { min: 6000000, max: 28000000 };
+        return { min: 9000000, max: 42000000 };
       }
 
-      // 3. Matic Premium & Sport 250cc
+      // 4. Ninja, Sport 250cc & Matic Premium
       const upperMotorKeywords = [
-        'XMAX', 'X MAX', 'FORZA', 'VESPA',
-        'NINJA 150', 'NINJA 250', 'ZX25R', 'ZX 25R', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
+        'XMAX', 'X MAX', 'FORZA', 'VESPA', 'PRIMAVERA', 'SPRINT', 'LX 125', 'LX 150',
+        'NINJA', 'ZX25R', 'ZX 25R', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
       ];
       if (upperMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 10000000, max: isOldGen ? 55000000 : 95000000 };
+        if (yr > 0 && yr <= 2014) return { min: 8000000, max: 35000000 };
+        if (yr > 0 && yr <= 2018) return { min: 14000000, max: 50000000 };
+        return { min: 20000000, max: 85000000 };
       }
 
-      // Default untuk mobil & kendaraan niaga
+      // 5. Pengaman Merek Motor Umum (Agar motor kode tipe STNK/tahun tua tidak jatuh ke batas mobil 2 Miliar)
+      const motorBrandKeywords = [
+        'HONDA', 'YAMAHA', 'SUZUKI', 'KAWASAKI', 'VESPA', 'PIAGGIO', 'TVS', 'BAJAJ', 'VIAR', 'BENELLI'
+      ];
+      const carExclusions = [
+        'BRIO', 'MOBILIO', 'JAZZ', 'HRV', 'HR V', 'CRV', 'CR V', 'CIVIC', 'CITY', 'ACCORD', 'FREED', 'STREAM', 'ODYSSEY', 'WRV', 'WR V', 'BRV', 'BR V',
+        'ERTIGA', 'IGNIS', 'BALENO', 'SWIFT', 'CARRY', 'APV', 'KARIMUN', 'SX4', 'X OVER', 'VITARA', 'JIMNY', 'XL7', 'ESCUDO', 'SIDEKICK', 'AERIO', 'SPLASH'
+      ];
+      const isMotorBrand = motorBrandKeywords.some(b => m.includes(b)) && !carExclusions.some(c => m.includes(c));
+      if (isMotorBrand) {
+        if (isVeryOld) return { min: 2500000, max: 20000000 };
+        if (isOldGen) return { min: 4000000, max: 30000000 };
+        return { min: 6000000, max: 45000000 };
+      }
+
+      // 6. Mobil & Kendaraan Niaga
+      if (yr > 0 && yr <= 2005) return { min: 12000000, max: 120000000 };
+      if (yr > 0 && yr <= 2012) return { min: 20000000, max: 220000000 };
       return { min: 2500000, max: 2000000000 };
     }
 
@@ -867,7 +906,7 @@
       if (!cleanUrl) {
         badge.className = 'conn-badge';
         badge.textContent = 'Belum Terhubung';
-        detail.textContent = 'Saat tombol Bandingkan & Proses Data diklik, model dengan harga tidak masuk akal otomatis dicari via Google API dan disimpan permanen ke tab Cache_Pricelist.';
+        detail.textContent = 'Saat tombol Bandingkan & Proses Data diklik, model dengan harga tidak masuk akal otomatis dicari dan disimpan permanen ke tab Cache_Pricelist.';
         return;
       }
 
@@ -890,15 +929,9 @@
 
         localStorage.setItem(STORAGE_KEY_GS_URL, cleanUrl);
 
-        if (!json.api_configured) {
-          badge.className = 'conn-badge warning';
-          badge.textContent = `Terhubung (API Key Belum Diisi)`;
-          detail.textContent = '⚠ Koneksi ke Apps Script berhasil, namun GOOGLE_API_KEY / GOOGLE_CX di Code.gs masih placeholder. Silakan isi terlebih dahulu.';
-        } else {
-          badge.className = 'conn-badge connected';
-          badge.textContent = `Terhubung • Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model`;
-          detail.textContent = `✓ Google Custom Search API siap & ${formatRibuan(externalFetchedCache.size)} data referensi dari Cache_Pricelist sudah dimuat.`;
-        }
+        badge.className = 'conn-badge connected';
+        badge.textContent = `Terhubung • Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model`;
+        detail.textContent = `✓ Apps Script siap & ${formatRibuan(externalFetchedCache.size)} data referensi dari Cache_Pricelist sudah dimuat.`;
       } catch (err) {
         badge.className = 'conn-badge';
         badge.textContent = 'Gagal Terhubung';
@@ -907,7 +940,7 @@
       }
     }
 
-    // Kirim daftar model anomali ke Google Apps Script -> tarik via Google API & simpan ke Sheets
+    // Kirim daftar model anomali ke Google Apps Script -> tarik dari web & simpan ke Sheets
     async function fetchAnomaliesViaGs(anomalousItems) {
       const gsUrl = String(document.getElementById('gsWebAppUrl').value || '').trim();
       if (!gsUrl || !anomalousItems.length) return { quotaExceeded: false };
@@ -922,7 +955,7 @@
         const slice = anomalousItems.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
         showAlert(
           `Ditemukan ${formatRibuan(anomalousItems.length)} model dengan harga tidak masuk akal. ` +
-          `Menarik harga wajar via Google API & menyimpan ke Sheets (Gelombang ${b + 1} / ${totalBatches})...`,
+          `Menarik harga wajar dari web & menyimpan ke Sheets (Gelombang ${b + 1} / ${totalBatches})...`,
           'working'
         );
 
@@ -951,7 +984,6 @@
         }
       }
 
-      // Perbarui badge jumlah cache terbaru
       const badge = document.getElementById('onlineConnBadge');
       if (badge.classList.contains('connected')) {
         badge.textContent = `Terhubung • Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model`;
@@ -1143,11 +1175,11 @@
         const myKey = `${normM}__${tahun}`;
         const targetYr = Number(tahun) || 0;
 
-        // 1. Prioritas utama: Hasil tarikan Google API / Cache_Pricelist di Google Sheets
+        // 1. Prioritas utama: Hasil tarikan Web / Cache_Pricelist di Google Sheets
         if (externalFetchedCache.has(myKey)) {
           const hit = externalFetchedCache.get(myKey);
           if (hit && hit.price > 0 && hit.price !== excludePrice && passesSegmentBounds(hit.price, model, tahun)) {
-            return { price: hit.price, source: hit.source || 'GOOGLE API (SHEETS)' };
+            return { price: hit.price, source: hit.source || 'PRANALA WEB (SHEETS)' };
           }
         }
 
@@ -1187,7 +1219,9 @@
         const normM = normalizeModelName(model);
         if (!normM) return;
         const myKey = `${normM}__${tahun}`;
-        if (!externalFetchedCache.has(myKey) && !missingFromGsMap.has(myKey)) {
+        const cached = externalFetchedCache.get(myKey);
+        const isValidCached = cached && passesSegmentBounds(cached.price, model, tahun);
+        if (!isValidCached && !missingFromGsMap.has(myKey)) {
           const bounds = getSegmentBounds(model, tahun);
           missingFromGsMap.set(myKey, {
             key: myKey,
@@ -1322,7 +1356,7 @@
           statusPerubahan = 'HARGA EXISTING KOSONG';
           statusData = 'DITEMUKAN';
         }
-        // KASUS F: Keduanya Anomali / Kosong -> Pakai hasil Google API / Cache Sheets / Estimasi
+        // KASUS F: Keduanya Anomali / Kosong -> Pakai hasil Web / Cache Sheets / Estimasi
         else {
           const alt = findLocalOrWebReference(modelName, tahunVal, rawSehati);
           if (alt && alt.price > 0) {
@@ -1339,7 +1373,7 @@
             hargaTengah = 0;
             hargaBaru = 0;
             selisih = 0;
-            statusPerubahan = 'ANOMALI / TIDAK DITEMUKAN DI API';
+            statusPerubahan = 'ANOMALI / TIDAK DITEMUKAN DI WEB';
             statusData = 'PERLU CEK MANUAL';
           }
         }
@@ -1440,7 +1474,7 @@
       btnCompare.disabled = false;
       btnDownload.disabled = false;
 
-      const quotaNote = quotaWarning ? ' (Catatan: Kuota harian 100 query Google API tercapai, sisa baris memakai fallback lokal).' : '';
+      const quotaNote = quotaWarning ? ' (Catatan: Batas permintaan API tercapai sementara, silakan ulangi beberapa menit lagi untuk melanjutkan sisa baris).' : '';
       showAlert(
         `Selesai (${formatRibuan(hasilPerbandingan.length)} unit). ` +
         `Anomali disesuaikan: ${formatRibuan(evalState.anomalyAdjustedCount)} | ` +
@@ -1569,7 +1603,7 @@
                 borderColor: '#64748b', backgroundColor: '#64748b', tension: 0.25
               },
               {
-                label: 'Harga OLX / API',
+                label: 'Harga OLX / Web',
                 data: years.map(y => byYear.get(y).cntOlx ? Math.round(byYear.get(y).sumOlx / byYear.get(y).cntOlx) : null),
                 borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.25
               },
