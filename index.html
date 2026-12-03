@@ -435,7 +435,7 @@
         </div>
 
         <div class="field-group">
-          <label for="dupStrategy">Jika Kendaraan &amp; Tahun Duplikat</label>
+          <label for="dupStrategy">Duplikat Existing (OLX Otomatis Tertinggi)</label>
           <select id="dupStrategy">
             <option value="MAX" selected>Ambil Harga Paling Tinggi (MAX)</option>
             <option value="MEDIAN">Ambil Nilai Tengah Duplikat (MEDIAN)</option>
@@ -512,7 +512,7 @@
           <div class="chart-header">
             <div>
               <h3 id="detailChartTitle">Rata-Rata Harga per Tahun Produksi</h3>
-              <div class="chart-sub" id="detailChartSub">Perbandingan Harga Sehati, OLX, dan Harga Tengah</div>
+              <div class="chart-sub" id="detailChartSub">Perbandingan Harga Sehati, OLX, dan Harga Baru</div>
             </div>
             <select id="chartDetailMode" class="chart-select">
               <option value="BY_YEAR" selected>Rata-Rata Harga per Tahun</option>
@@ -842,6 +842,7 @@
         }
       });
 
+      // Jika di Harga Pasar OLX ada data duplikat, selalu ambil harga tertinggi (MAX)
       const mapEksternal = new Map();
       let dupEksternalCount = 0;
 
@@ -859,12 +860,14 @@
             vehicle_id: id,
             vehicle_model: model,
             tahun: tahun,
-            prices: [hargaOlx]
+            maxPrice: hargaOlx
           });
         } else {
           dupEksternalCount++;
           const prev = mapEksternal.get(key);
-          prev.prices.push(hargaOlx);
+          if (hargaOlx > prev.maxPrice) {
+            prev.maxPrice = hargaOlx;
+          }
           if (!prev.vehicle_id && id) prev.vehicle_id = id;
           if (!prev.vehicle_model && model) prev.vehicle_model = model;
         }
@@ -879,8 +882,7 @@
         if (mapEksternal.has(key)) {
           matchedEksternalKeys.add(key);
           const ext = mapEksternal.get(key);
-          const rawOlx = aggregatePrices(ext.prices, dupStrategy);
-          const hargaOlx = Math.round(rawOlx);
+          const hargaOlx = Math.round(ext.maxPrice);
 
           let hargaTengah, hargaBaru, selisih, statusPerubahan, statusData;
 
@@ -945,7 +947,7 @@
 
       mapEksternal.forEach((ext, key) => {
         if (!matchedEksternalKeys.has(key)) {
-          const hargaOlx = Math.round(aggregatePrices(ext.prices, dupStrategy));
+          const hargaOlx = Math.round(ext.maxPrice);
           const hargaBaru = bulatkanAntiKeriting(hargaOlx);
           finalResults.push({
             vehicle_id: ext.vehicle_id,
@@ -977,7 +979,7 @@
       btnDownload.disabled = false;
 
       if (dupExistingCount > 0 || dupEksternalCount > 0) {
-        showAlert(`Proses selesai (${formatRibuan(finalResults.length)} baris unik). Ditemukan duplikat yang digabung otomatis (Existing: ${dupExistingCount}, Eksternal: ${dupEksternalCount}). Data tanpa harga OLX ditambahkan +Rp ${formatRibuan(maxAddon)} dari harga existing.`, 'info');
+        showAlert(`Proses selesai (${formatRibuan(finalResults.length)} baris unik). Duplikat digabung otomatis (Existing: ${dupExistingCount}, OLX diambil harga tertinggi: ${dupEksternalCount}). Data tanpa harga OLX ditambahkan +Rp ${formatRibuan(maxAddon)}.`, 'info');
       } else {
         showAlert(`Proses selesai (${formatRibuan(finalResults.length)} baris). Data tanpa harga pasar OLX otomatis ditambahkan +Rp ${formatRibuan(maxAddon)} dari harga existing.`, 'info');
       }
