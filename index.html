@@ -835,30 +835,36 @@
 
     function getSegmentBounds(model) {
       const m = normalizeModelName(model);
-      if (!m) return { min: 2500000, max: Infinity };
+      if (!m) return { min: 2500000, max: 2000000000 };
 
+      // Segmen Motor Bebek, Matic Kecil & Komuter 110-150cc (3,5 Juta - 35 Juta)
       const entryMotorKeywords = [
         'BEAT', 'SCOOPY', 'GENIO', 'VARIO 110', 'VARIO 125', 'SPACY',
         'MIO', 'GEAR 125', 'FREEGO', 'FINO', 'XRIDE', 'X RIDE', 'FAZZIO', 'FILANO', 'SOUL GT',
         'NEX', 'ADDRESS', 'SKYDRIVE', 'SPIN',
-        'REVO', 'SUPRA X', 'BLADE', 'VEGA', 'JUPITER Z', 'SMASH', 'SHOGUN'
+        'REVO', 'SUPRA X', 'SUPRA FIT', 'BLADE', 'VEGA', 'JUPITER Z', 'JUPITER MX', 'SMASH', 'SHOGUN',
+        'VERZA', 'THUNDER', 'GL PRO', 'GL MAX', 'GL 100'
       ];
       if (entryMotorKeywords.some(kw => m.includes(kw))) {
         return { min: 3500000, max: 35000000 };
       }
 
+      // Segmen Motor Laki, Sport & Matic Besar 150-250cc (6 Juta - 85 Juta)
       const midMotorKeywords = [
+        'TIGER', 'GL 200', 'MEGAPRO', 'MEGA PRO', 'SCORPIO', 'BYSON',
         'VARIO 150', 'VARIO 160', 'PCX', 'ADV 150', 'ADV 160', 'STYLO',
-        'NMAX', 'N MAX', 'AEROX', 'LEXI',
-        'CBR 150', 'CBR150', 'CB150', 'CB 150', 'CRF 150', 'CRF150', 'SONIC',
+        'NMAX', 'N MAX', 'AEROX', 'LEXI', 'XMAX', 'X MAX', 'FORZA', 'VESPA',
+        'CBR 150', 'CBR150', 'CB150', 'CB 150', 'CRF 150', 'CRF150', 'SONIC', 'MX KING',
         'R15', 'VIXION', 'MT15', 'MT 15', 'XSR 155', 'WR 155', 'WR155',
-        'GSX R150', 'GSX S150', 'SATRIA', 'KLX 150', 'KLX150', 'D TRACKER'
+        'GSX R150', 'GSX S150', 'SATRIA', 'KLX', 'D TRACKER',
+        'NINJA 150', 'NINJA 250', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
       ];
       if (midMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 6000000, max: 60000000 };
+        return { min: 6000000, max: 85000000 };
       }
 
-      return { min: 2500000, max: Infinity };
+      // Default untuk mobil & kendaraan niaga
+      return { min: 2500000, max: 2000000000 };
     }
 
     function passesSegmentBounds(price, model) {
