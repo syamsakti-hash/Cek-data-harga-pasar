@@ -156,25 +156,23 @@
     }
 
     .conn-badge.connected { background: #dcfce7; color: #166534; }
-    .conn-badge.loading { background: #fef3c7; color: #92400e; }
+    .conn-badge.warning { background: #fef3c7; color: #92400e; }
+    .conn-badge.loading { background: #e0f2fe; color: #075985; }
 
-    .online-input-grid {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr auto auto;
+    .online-input-row {
+      display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       align-items: center;
     }
 
-    @media (max-width: 960px) {
-      .online-input-grid { grid-template-columns: 1fr; }
-    }
-
-    .online-input-grid input[type="text"] {
-      width: 100%;
+    .online-input-row input[type="text"] {
+      flex: 1;
+      min-width: 280px;
       padding: 9px 12px;
       border: 1px solid #93c5fd;
       border-radius: 8px;
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       background: #fff;
     }
 
@@ -428,32 +426,27 @@
     <header>
       <div class="header-title-group">
         <h1>Pembanding Harga Pasar Kendaraan</h1>
-        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) dengan penarikan otomatis dari <strong>Pranala Luar via Google Apps Script</strong> saat terdeteksi angka tidak masuk akal, <strong>Harga Tengah</strong>, dan pembulatan anti-keriting.</p>
+        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) terintegrasi <strong>Google Custom Search API via Apps Script</strong> untuk menarik harga wajar otomatis ke Google Sheets saat terdeteksi anomali, lengkap dengan <strong>Harga Tengah</strong> &amp; pembulatan anti-keriting.</p>
       </div>
     </header>
 
-    <!-- Koneksi Google Apps Script (Penarik Pranala Otomatis) -->
+    <!-- Koneksi Google Apps Script (Google Custom Search API) -->
     <div class="online-source-panel">
       <div class="online-header">
-        <h3>Koneksi Google Apps Script (Otomatis Tarik dari Pranala Luar Saat Angka Tidak Masuk Akal)</h3>
+        <h3>Koneksi Google Apps Script (Google Custom Search API Gratis + Simpan Otomatis ke Sheets)</h3>
         <span class="conn-badge" id="onlineConnBadge">Belum Terhubung</span>
       </div>
-      <div class="online-input-grid">
+      <div class="online-input-row">
         <input
           type="text"
           id="gsWebAppUrl"
           placeholder="Tempel URL Web App Google Apps Script (https://script.google.com/macros/s/.../exec)"
         />
-        <input
-          type="text"
-          id="customTargetUrl"
-          placeholder="(Opsional) Pranala khusus, misal: https://situs.com/cari?q={model}+{tahun}"
-        />
-        <button class="btn-info" id="btnTestGs">Tes &amp; Simpan URL</button>
+        <button class="btn-info" id="btnTestGs">Hubungkan &amp; Muat Cache</button>
         <button class="btn-outline" id="btnClearGs">Putus</button>
       </div>
       <div class="online-hint" id="onlineStatusDetail">
-        Saat proses perbandingan menemukan harga tidak masuk akal (misal Tiger 70/299 juta atau Beat 179 juta), web otomatis meminta Apps Script menarik harga pasar dari Oto/Carmudi/Mobil123/GridOto atau pranala khusus di atas.
+        Saat tombol <strong>Bandingkan &amp; Proses Data</strong> diklik, model dengan harga tidak masuk akal (misal Tiger 70/299 juta) otomatis dicari via Google API dan disimpan permanen ke tab <code>Cache_Pricelist</code>.
       </div>
     </div>
 
@@ -686,13 +679,11 @@
 
   <script>
     const DEFAULT_GS_URL = "";
-    const STORAGE_KEY_GS_URL = "sehati_gs_fetcher_url_v2";
-    const STORAGE_KEY_CUSTOM_URL = "sehati_custom_target_url_v2";
+    const STORAGE_KEY_GS_URL = "sehati_gs_google_api_url_v3";
 
     let dataExisting = null;
     let dataEksternal = null;
-    let gsConnected = false;
-    let externalFetchedCache = new Map();
+    let externalFetchedCache = new Map(); // Cache dari Google Sheets + hasil tarikan Google API
     let hasilPerbandingan = [];
     let filteredData = [];
     let currentFilter = 'ALL';
@@ -801,7 +792,7 @@
         .trim();
     }
 
-    // Batas wajar berdasarkan segmen kendaraan DAN tahun produksi
+    // Batas wajar berdasarkan segmen kendaraan & tahun produksi
     function getSegmentBounds(model, tahun = 0) {
       const m = normalizeModelName(model);
       const yr = Number(tahun) || 0;
@@ -809,7 +800,7 @@
 
       if (!m) return { min: 2500000, max: 2000000000 };
 
-      // 1. Motor Bebek, Matic Kecil & Komuter Harian (110-125cc)
+      // 1. Motor Bebek, Matic Kecil & Komuter 110-125cc
       const entryMotorKeywords = [
         'BEAT', 'SCOOPY', 'GENIO', 'VARIO 110', 'VARIO 125', 'SPACY',
         'MIO', 'GEAR 125', 'FREEGO', 'FINO', 'XRIDE', 'X RIDE', 'FAZZIO', 'FILANO', 'SOUL GT',
@@ -818,10 +809,7 @@
         'VERZA', 'THUNDER', 'GL PRO', 'GL MAX', 'GL 100'
       ];
       if (entryMotorKeywords.some(kw => m.includes(kw))) {
-        return {
-          min: 3000000,
-          max: isOldGen ? 18000000 : 28000000
-        };
+        return { min: 3000000, max: isOldGen ? 18000000 : 28000000 };
       }
 
       // 2. Motor Naked/Sport/Matic Menengah (Tiger, MegaPro, Vixion, CB150, Vario 150/160, PCX, NMAX, Aerox, KLX, CRF)
@@ -834,22 +822,16 @@
         'GSX R150', 'GSX S150', 'SATRIA', 'KLX', 'D TRACKER'
       ];
       if (midMotorKeywords.some(kw => m.includes(kw))) {
-        return {
-          min: 5000000,
-          max: isOldGen ? 32000000 : 45000000
-        };
+        return { min: 5000000, max: isOldGen ? 32000000 : 45000000 };
       }
 
-      // 3. Matic Premium & Sport 250cc (XMAX, Forza, Vespa, Ninja 250, R25, CBR250)
+      // 3. Matic Premium & Sport 250cc
       const upperMotorKeywords = [
         'XMAX', 'X MAX', 'FORZA', 'VESPA',
         'NINJA 150', 'NINJA 250', 'ZX25R', 'ZX 25R', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
       ];
       if (upperMotorKeywords.some(kw => m.includes(kw))) {
-        return {
-          min: 10000000,
-          max: isOldGen ? 55000000 : 95000000
-        };
+        return { min: 10000000, max: isOldGen ? 55000000 : 95000000 };
       }
 
       // Default untuk mobil & kendaraan niaga
@@ -876,21 +858,21 @@
       return false;
     }
 
+    // Hubungkan ke GS & muat isi Cache_Pricelist yang sudah ada di Google Sheets
     async function verifyGsConnection(url, silent = false) {
       const cleanUrl = String(url || '').trim();
       const badge = document.getElementById('onlineConnBadge');
       const detail = document.getElementById('onlineStatusDetail');
 
       if (!cleanUrl) {
-        gsConnected = false;
         badge.className = 'conn-badge';
         badge.textContent = 'Belum Terhubung';
-        detail.textContent = 'Saat proses perbandingan menemukan harga tidak masuk akal (misal Tiger 70/299 juta atau Beat 179 juta), web otomatis meminta Apps Script menarik harga pasar dari Oto/Carmudi/Mobil123/GridOto atau pranala khusus di atas.';
+        detail.textContent = 'Saat tombol Bandingkan & Proses Data diklik, model dengan harga tidak masuk akal otomatis dicari via Google API dan disimpan permanen ke tab Cache_Pricelist.';
         return;
       }
 
       badge.className = 'conn-badge loading';
-      badge.textContent = 'Memeriksa Koneksi...';
+      badge.textContent = 'Menghubungkan...';
 
       try {
         const res = await fetch(cleanUrl, { cache: 'no-store' });
@@ -898,13 +880,26 @@
         const json = await res.json();
         if (json.status !== 'ok') throw new Error(json.message || 'Respons tidak valid');
 
-        gsConnected = true;
+        if (json.cache_items) {
+          for (const k in json.cache_items) {
+            if (json.cache_items[k] && json.cache_items[k].price > 0) {
+              externalFetchedCache.set(k, json.cache_items[k]);
+            }
+          }
+        }
+
         localStorage.setItem(STORAGE_KEY_GS_URL, cleanUrl);
-        badge.className = 'conn-badge connected';
-        badge.textContent = `Siap Tarik Pranala (Cache: ${formatRibuan(json.cached_count || 0)})`;
-        detail.textContent = '✓ Google Apps Script siap. Jika ditemukan harga tidak masuk akal saat proses Excel, GS otomatis menarik dari pranala luar.';
+
+        if (!json.api_configured) {
+          badge.className = 'conn-badge warning';
+          badge.textContent = `Terhubung (API Key Belum Diisi)`;
+          detail.textContent = '⚠ Koneksi ke Apps Script berhasil, namun GOOGLE_API_KEY / GOOGLE_CX di Code.gs masih placeholder. Silakan isi terlebih dahulu.';
+        } else {
+          badge.className = 'conn-badge connected';
+          badge.textContent = `Terhubung • Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model`;
+          detail.textContent = `✓ Google Custom Search API siap & ${formatRibuan(externalFetchedCache.size)} data referensi dari Cache_Pricelist sudah dimuat.`;
+        }
       } catch (err) {
-        gsConnected = false;
         badge.className = 'conn-badge';
         badge.textContent = 'Gagal Terhubung';
         detail.textContent = `Gagal terhubung ke GS: ${err.message}. Pastikan deploy Web App dengan akses "Anyone".`;
@@ -912,42 +907,57 @@
       }
     }
 
+    // Kirim daftar model anomali ke Google Apps Script -> tarik via Google API & simpan ke Sheets
     async function fetchAnomaliesViaGs(anomalousItems) {
       const gsUrl = String(document.getElementById('gsWebAppUrl').value || '').trim();
-      const customTemplate = String(document.getElementById('customTargetUrl').value || '').trim();
-      if (!gsUrl || !anomalousItems.length) return;
+      if (!gsUrl || !anomalousItems.length) return { quotaExceeded: false };
 
-      const BATCH_SIZE = 10;
+      const BATCH_SIZE = 8;
       const totalBatches = Math.ceil(anomalousItems.length / BATCH_SIZE);
+      let quotaExceeded = false;
 
       for (let b = 0; b < totalBatches; b++) {
+        if (quotaExceeded) break;
+
         const slice = anomalousItems.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
         showAlert(
           `Ditemukan ${formatRibuan(anomalousItems.length)} model dengan harga tidak masuk akal. ` +
-          `Google Apps Script sedang menarik harga dari pranala luar (Batch ${b + 1} / ${totalBatches})...`,
+          `Menarik harga wajar via Google API & menyimpan ke Sheets (Gelombang ${b + 1} / ${totalBatches})...`,
           'working'
         );
 
         try {
           const res = await fetch(gsUrl, {
             method: 'POST',
-            body: JSON.stringify({
-              items: slice,
-              customUrlTemplate: customTemplate
-            })
+            body: JSON.stringify({ items: slice })
           });
           const json = await res.json();
-          if (json.status === 'ok' && json.results) {
+          if (json.status === 'error') {
+            showAlert(`Apps Script Error: ${json.message}`, 'error');
+            break;
+          }
+          if (json.results) {
             for (const k in json.results) {
               if (json.results[k] && json.results[k].price > 0) {
                 externalFetchedCache.set(k, json.results[k]);
               }
             }
           }
+          if (json.quota_exceeded) {
+            quotaExceeded = true;
+          }
         } catch (err) {
           console.warn('Batch fetch GS gagal:', err);
         }
       }
+
+      // Perbarui badge jumlah cache terbaru
+      const badge = document.getElementById('onlineConnBadge');
+      if (badge.classList.contains('connected')) {
+        badge.textContent = `Terhubung • Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model`;
+      }
+
+      return { quotaExceeded };
     }
 
     function readSpreadsheetFile(file) {
@@ -1133,11 +1143,11 @@
         const myKey = `${normM}__${tahun}`;
         const targetYr = Number(tahun) || 0;
 
-        // 1. Prioritas utama: Hasil tarikan pranala luar dari Google Apps Script
+        // 1. Prioritas utama: Hasil tarikan Google API / Cache_Pricelist di Google Sheets
         if (externalFetchedCache.has(myKey)) {
           const hit = externalFetchedCache.get(myKey);
           if (hit && hit.price > 0 && hit.price !== excludePrice && passesSegmentBounds(hit.price, model, tahun)) {
-            return { price: hit.price, source: hit.source || 'PRANALA WEB (GS)', isFromGs: true };
+            return { price: hit.price, source: hit.source || 'GOOGLE API (SHEETS)' };
           }
         }
 
@@ -1146,7 +1156,7 @@
           const candidates = poolModelYear.get(myKey).filter(p => p !== excludePrice);
           if (candidates.length > 0) {
             const med = Math.round(aggregatePrices(candidates, 'MEDIAN'));
-            if (med > 0) return { price: med, source: 'REFERENSI MODEL SAMA', isFromGs: false };
+            if (med > 0) return { price: med, source: 'REFERENSI MODEL SAMA' };
           }
         }
 
@@ -1159,7 +1169,7 @@
             const yearDiff = targetYr - nearest.tahun;
             const estimated = Math.round(nearest.price * Math.pow(1.05, yearDiff));
             if (passesSegmentBounds(estimated, model, tahun)) {
-              return { price: estimated, source: `ESTIMASI THN ${nearest.tahun}`, isFromGs: false };
+              return { price: estimated, source: `ESTIMASI THN ${nearest.tahun}` };
             }
           }
         }
@@ -1201,12 +1211,10 @@
         const rawSehati = Math.round(aggregatePrices(master.prices, dupStrategy));
         const allPositiveOlx = ext ? ext.prices.filter(p => p > 0) : [];
 
-        // Langkah 1: Saring batas segmen & tahun terlebih dahulu
         const sehatiInSeg = passesSegmentBounds(rawSehati, modelName, tahunVal);
         const segValidOlxList = allPositiveOlx.filter(p => passesSegmentBounds(p, modelName, tahunVal));
         const segValidOlx = segValidOlxList.length > 0 ? Math.max(...segValidOlxList) : 0;
 
-        // Langkah 2: Cek acuan GS atau populasi >= 3 sampel (JANGAN pakai midpoint 2 angka jomplang!)
         const gsHit = externalFetchedCache.get(myKey);
         const poolSamples = (poolModelYear.get(myKey) || []).filter(p => passesSegmentBounds(p, modelName, tahunVal));
         let anchorRef = 0;
@@ -1228,8 +1236,6 @@
               isOlxInvalid = true;
             }
           } else if (sehatiInSeg && segValidOlx > 0) {
-            // Tidak ada anchor eksternal: bandingkan langsung Sehati vs OLX
-            // Jika selisih > ratioLimit, angka yang melambung tinggi (outlier atas) yang ditandai tidak wajar
             if (segValidOlx > rawSehati * outlierRatio) {
               isOlxInvalid = true;
             } else if (rawSehati > segValidOlx * outlierRatio) {
@@ -1316,7 +1322,7 @@
           statusPerubahan = 'HARGA EXISTING KOSONG';
           statusData = 'DITEMUKAN';
         }
-        // KASUS F: Keduanya Anomali / Kosong -> Pakai hasil tarikan pranala GS / Estimasi
+        // KASUS F: Keduanya Anomali / Kosong -> Pakai hasil Google API / Cache Sheets / Estimasi
         else {
           const alt = findLocalOrWebReference(modelName, tahunVal, rawSehati);
           if (alt && alt.price > 0) {
@@ -1333,7 +1339,7 @@
             hargaTengah = 0;
             hargaBaru = 0;
             selisih = 0;
-            statusPerubahan = 'ANOMALI / TIDAK DITEMUKAN DI PRANALA';
+            statusPerubahan = 'ANOMALI / TIDAK DITEMUKAN DI API';
             statusData = 'PERLU CEK MANUAL';
           }
         }
@@ -1410,10 +1416,12 @@
       btnCompare.disabled = true;
 
       let evalState = evaluateDataset();
+      let quotaWarning = false;
 
       const gsUrl = String(document.getElementById('gsWebAppUrl').value || '').trim();
       if (gsUrl && evalState.missingFromGs.length > 0) {
-        await fetchAnomaliesViaGs(evalState.missingFromGs);
+        const fetchRes = await fetchAnomaliesViaGs(evalState.missingFromGs);
+        quotaWarning = fetchRes.quotaExceeded;
         evalState = evaluateDataset();
       }
 
@@ -1432,11 +1440,12 @@
       btnCompare.disabled = false;
       btnDownload.disabled = false;
 
+      const quotaNote = quotaWarning ? ' (Catatan: Kuota harian 100 query Google API tercapai, sisa baris memakai fallback lokal).' : '';
       showAlert(
         `Selesai (${formatRibuan(hasilPerbandingan.length)} unit). ` +
         `Anomali disesuaikan: ${formatRibuan(evalState.anomalyAdjustedCount)} | ` +
         `Perlu cek manual: ${formatRibuan(evalState.manualCheckCount)} | ` +
-        `Referensi pranala web tersimpan: ${formatRibuan(externalFetchedCache.size)} model.`,
+        `Database Cache Sheets: ${formatRibuan(externalFetchedCache.size)} model.${quotaNote}`,
         'info'
       );
 
@@ -1530,7 +1539,7 @@
 
       if (mode === 'BY_YEAR') {
         titleEl.textContent = 'Rata-Rata Harga per Tahun Produksi';
-        subEl.textContent = 'Perbandingan Harga Sehati, OLX (Tersaring), dan Harga Baru';
+        subEl.textContent = 'Perbandingan Harga Sehati, OLX, dan Harga Baru';
 
         const byYear = new Map();
         rows.forEach(r => {
@@ -1560,7 +1569,7 @@
                 borderColor: '#64748b', backgroundColor: '#64748b', tension: 0.25
               },
               {
-                label: 'Harga OLX / Web',
+                label: 'Harga OLX / API',
                 data: years.map(y => byYear.get(y).cntOlx ? Math.round(byYear.get(y).sumOlx / byYear.get(y).cntOlx) : null),
                 borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.25
               },
@@ -1750,17 +1759,12 @@
 
     document.getElementById('btnTestGs').addEventListener('click', () => {
       const urlVal = document.getElementById('gsWebAppUrl').value;
-      const customVal = document.getElementById('customTargetUrl').value.trim();
-      if (customVal) localStorage.setItem(STORAGE_KEY_CUSTOM_URL, customVal);
-      else localStorage.removeItem(STORAGE_KEY_CUSTOM_URL);
       verifyGsConnection(urlVal, false);
     });
 
     document.getElementById('btnClearGs').addEventListener('click', () => {
       document.getElementById('gsWebAppUrl').value = '';
-      document.getElementById('customTargetUrl').value = '';
       localStorage.removeItem(STORAGE_KEY_GS_URL);
-      localStorage.removeItem(STORAGE_KEY_CUSTOM_URL);
       verifyGsConnection('', true);
     });
 
@@ -1810,8 +1814,6 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       const savedGs = localStorage.getItem(STORAGE_KEY_GS_URL) || DEFAULT_GS_URL;
-      const savedCustom = localStorage.getItem(STORAGE_KEY_CUSTOM_URL) || '';
-      if (savedCustom) document.getElementById('customTargetUrl').value = savedCustom;
       if (savedGs) {
         document.getElementById('gsWebAppUrl').value = savedGs;
         verifyGsConnection(savedGs, true);
