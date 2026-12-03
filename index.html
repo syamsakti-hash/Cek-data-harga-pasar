@@ -50,7 +50,6 @@
     header h1 { font-size: 1.6rem; font-weight: 700; color: var(--text); }
     header p { color: var(--muted); font-size: 0.95rem; margin-top: 4px; }
 
-    /* Animasi Elegan untuk Watermark */
     @keyframes badgeEntrance {
       0% { opacity: 0; transform: translateY(-8px) scale(0.96); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
@@ -120,7 +119,7 @@
       font-weight: 800;
     }
 
-    /* Panel Koneksi Pricelist Online */
+    /* Panel Koneksi Google Apps Script */
     .online-source-panel {
       background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
       border: 1px solid #bae6fd;
@@ -142,9 +141,6 @@
       font-size: 0.95rem;
       font-weight: 700;
       color: #0c4a6e;
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
 
     .conn-badge {
@@ -159,35 +155,26 @@
       color: #475569;
     }
 
-    .conn-badge.connected {
-      background: #dcfce7;
-      color: #166534;
-    }
+    .conn-badge.connected { background: #dcfce7; color: #166534; }
+    .conn-badge.loading { background: #fef3c7; color: #92400e; }
 
-    .conn-badge.empty-connected {
-      background: #fef3c7;
-      color: #92400e;
-    }
-
-    .conn-badge.loading {
-      background: #e0f2fe;
-      color: #075985;
-    }
-
-    .online-input-row {
-      display: flex;
-      flex-wrap: wrap;
+    .online-input-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr auto auto;
       gap: 10px;
       align-items: center;
     }
 
-    .online-input-row input[type="text"] {
-      flex: 1;
-      min-width: 280px;
+    @media (max-width: 960px) {
+      .online-input-grid { grid-template-columns: 1fr; }
+    }
+
+    .online-input-grid input[type="text"] {
+      width: 100%;
       padding: 9px 12px;
       border: 1px solid #93c5fd;
       border-radius: 8px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       background: #fff;
     }
 
@@ -231,9 +218,6 @@
       font-weight: 700;
       color: var(--text);
       margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
 
     .settings-grid {
@@ -300,6 +284,7 @@
     }
     .alert.error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; display: block; }
     .alert.info { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; display: block; }
+    .alert.working { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; display: block; font-weight: 600; }
 
     .stats-grid {
       display: grid;
@@ -323,7 +308,6 @@
     .stat-outlier .value { color: #86198f; }
     .stat-manual .value { color: #be123c; }
 
-    /* Bagian Grafik Visualisasi */
     .charts-grid {
       display: grid;
       grid-template-columns: minmax(320px, 1fr) minmax(420px, 1.65fr);
@@ -353,22 +337,9 @@
       margin-bottom: 14px;
     }
 
-    .chart-header h3 {
-      font-size: 0.98rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .chart-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-
-    .chart-canvas-box {
-      position: relative;
-      height: 310px;
-      width: 100%;
-    }
+    .chart-header h3 { font-size: 0.98rem; font-weight: 700; color: var(--text); }
+    .chart-sub { font-size: 0.78rem; color: var(--muted); }
+    .chart-canvas-box { position: relative; height: 310px; width: 100%; }
 
     .table-section {
       background: var(--card);
@@ -457,27 +428,32 @@
     <header>
       <div class="header-title-group">
         <h1>Pembanding Harga Pasar Kendaraan</h1>
-        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) dengan koneksi langsung <strong>Pricelist Online (Web / Google Sheets)</strong>, filter anti-anomali harga, <strong>Harga Tengah</strong>, dan pembulatan anti-keriting.</p>
+        <p>Validasi dua arah (<strong>Sehati &amp; OLX</strong>) dengan penarikan otomatis dari <strong>Pranala Luar via Google Apps Script</strong> saat terdeteksi angka tidak masuk akal, <strong>Harga Tengah</strong>, dan pembulatan anti-keriting.</p>
       </div>
     </header>
 
-    <!-- Koneksi Langsung Pricelist Web / Google Sheets -->
+    <!-- Koneksi Google Apps Script (Penarik Pranala Otomatis) -->
     <div class="online-source-panel">
       <div class="online-header">
-        <h3>Koneksi Langsung Pricelist Web / Google Sheets (Sumber Referensi Otomatis)</h3>
+        <h3>Koneksi Google Apps Script (Otomatis Tarik dari Pranala Luar Saat Angka Tidak Masuk Akal)</h3>
         <span class="conn-badge" id="onlineConnBadge">Belum Terhubung</span>
       </div>
-      <div class="online-input-row">
+      <div class="online-input-grid">
         <input
           type="text"
-          id="onlinePricelistUrl"
-          placeholder="Tempel URL Google Apps Script (.../exec) atau URL CSV Google Sheets / Web..."
+          id="gsWebAppUrl"
+          placeholder="Tempel URL Web App Google Apps Script (https://script.google.com/macros/s/.../exec)"
         />
-        <button class="btn-info" id="btnSyncOnline">Hubungkan &amp; Sync</button>
-        <button class="btn-outline" id="btnClearOnline">Putus Koneksi</button>
+        <input
+          type="text"
+          id="customTargetUrl"
+          placeholder="(Opsional) Pranala khusus, misal: https://situs.com/cari?q={model}+{tahun}"
+        />
+        <button class="btn-info" id="btnTestGs">Tes &amp; Simpan URL</button>
+        <button class="btn-outline" id="btnClearGs">Putus</button>
       </div>
       <div class="online-hint" id="onlineStatusDetail">
-        Otomatis digunakan sebagai acuan pembanding jika harga di file Sehati atau OLX tidak masuk akal / kosong. URL tersimpan otomatis di browser.
+        Saat proses perbandingan menemukan harga tidak masuk akal (misal Tiger 70/299 juta atau Beat 179 juta), web otomatis meminta Apps Script menarik harga pasar dari Oto/Carmudi/Mobil123/GridOto atau pranala khusus di atas.
       </div>
     </div>
 
@@ -498,7 +474,7 @@
       </div>
     </div>
 
-    <!-- Pengaturan Harga Tengah, Filter Anomali & Pembulatan Anti-Keriting -->
+    <!-- Pengaturan -->
     <div class="settings-panel">
       <div class="settings-title">Pengaturan Validasi Dua Arah, Filter Harga Tidak Masuk Akal &amp; Pembulatan</div>
       <div class="settings-grid">
@@ -521,7 +497,7 @@
         </div>
 
         <div class="field-group">
-          <label for="missingOlxAddon">Jika Tidak Ada di OLX &amp; Web (Maks. +1 Juta)</label>
+          <label for="missingOlxAddon">Jika Tidak Ada di OLX (Maks. +1 Juta)</label>
           <select id="missingOlxAddon">
             <option value="1000000" selected>+ Rp 1.000.000 dari Harga Existing (Maksimal)</option>
             <option value="750000">+ Rp 750.000 dari Harga Existing</option>
@@ -709,12 +685,14 @@
   </div>
 
   <script>
-    const DEFAULT_PRICELIST_URL = "https://script.google.com/macros/s/AKfycbxIxfqclpUIOyeQYOSSymiJa1rG5GckXdKBmbp72TU7wc9sUzO-h4a0s4RGE3FKs8ol/exec";
-    const STORAGE_KEY_URL = "sehati_online_pricelist_url_v1";
+    const DEFAULT_GS_URL = "";
+    const STORAGE_KEY_GS_URL = "sehati_gs_fetcher_url_v2";
+    const STORAGE_KEY_CUSTOM_URL = "sehati_custom_target_url_v2";
 
     let dataExisting = null;
     let dataEksternal = null;
-    let onlinePricelistRows = [];
+    let gsConnected = false;
+    let externalFetchedCache = new Map();
     let hasilPerbandingan = [];
     let filteredData = [];
     let currentFilter = 'ALL';
@@ -792,12 +770,8 @@
       const kelipatan = Number(document.getElementById('roundStep').value) || 100000;
       const mode = document.getElementById('roundMode').value || 'ROUND';
 
-      if (mode === 'CEIL') {
-        return Math.ceil(nilai / kelipatan) * kelipatan;
-      }
-      if (mode === 'FLOOR') {
-        return Math.floor(nilai / kelipatan) * kelipatan;
-      }
+      if (mode === 'CEIL') return Math.ceil(nilai / kelipatan) * kelipatan;
+      if (mode === 'FLOOR') return Math.floor(nilai / kelipatan) * kelipatan;
       return Math.floor((nilai / kelipatan) + 0.5) * kelipatan;
     }
 
@@ -806,10 +780,7 @@
       if (!valid.length) return 0;
       if (strategy === 'MEDIAN') {
         const mid = Math.floor(valid.length / 2);
-        if (valid.length % 2 === 1) {
-          return valid[mid];
-        }
-        return (valid[mid - 1] + valid[mid]) / 2;
+        return valid.length % 2 === 1 ? valid[mid] : (valid[mid - 1] + valid[mid]) / 2;
       }
       return valid[valid.length - 1];
     }
@@ -818,10 +789,7 @@
       const cleanId = String(id || '').trim().toUpperCase();
       const cleanModel = String(model || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const cleanTahun = String(tahun || '').trim();
-      if (cleanId) {
-        return `ID:${cleanId}__THN:${cleanTahun}`;
-      }
-      return `MDL:${cleanModel}__THN:${cleanTahun}`;
+      return cleanId ? `ID:${cleanId}__THN:${cleanTahun}` : `MDL:${cleanModel}__THN:${cleanTahun}`;
     }
 
     function normalizeModelName(model) {
@@ -833,11 +801,15 @@
         .trim();
     }
 
-    function getSegmentBounds(model) {
+    // Batas wajar berdasarkan segmen kendaraan DAN tahun produksi
+    function getSegmentBounds(model, tahun = 0) {
       const m = normalizeModelName(model);
+      const yr = Number(tahun) || 0;
+      const isOldGen = yr > 0 && yr <= 2016;
+
       if (!m) return { min: 2500000, max: 2000000000 };
 
-      // Segmen Motor Bebek, Matic Kecil & Komuter 110-150cc (3,5 Juta - 35 Juta)
+      // 1. Motor Bebek, Matic Kecil & Komuter Harian (110-125cc)
       const entryMotorKeywords = [
         'BEAT', 'SCOOPY', 'GENIO', 'VARIO 110', 'VARIO 125', 'SPACY',
         'MIO', 'GEAR 125', 'FREEGO', 'FINO', 'XRIDE', 'X RIDE', 'FAZZIO', 'FILANO', 'SOUL GT',
@@ -846,40 +818,55 @@
         'VERZA', 'THUNDER', 'GL PRO', 'GL MAX', 'GL 100'
       ];
       if (entryMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 3500000, max: 35000000 };
+        return {
+          min: 3000000,
+          max: isOldGen ? 18000000 : 28000000
+        };
       }
 
-      // Segmen Motor Laki, Sport & Matic Besar 150-250cc (6 Juta - 85 Juta)
+      // 2. Motor Naked/Sport/Matic Menengah (Tiger, MegaPro, Vixion, CB150, Vario 150/160, PCX, NMAX, Aerox, KLX, CRF)
       const midMotorKeywords = [
         'TIGER', 'GL 200', 'MEGAPRO', 'MEGA PRO', 'SCORPIO', 'BYSON',
         'VARIO 150', 'VARIO 160', 'PCX', 'ADV 150', 'ADV 160', 'STYLO',
-        'NMAX', 'N MAX', 'AEROX', 'LEXI', 'XMAX', 'X MAX', 'FORZA', 'VESPA',
+        'NMAX', 'N MAX', 'AEROX', 'LEXI',
         'CBR 150', 'CBR150', 'CB150', 'CB 150', 'CRF 150', 'CRF150', 'SONIC', 'MX KING',
         'R15', 'VIXION', 'MT15', 'MT 15', 'XSR 155', 'WR 155', 'WR155',
-        'GSX R150', 'GSX S150', 'SATRIA', 'KLX', 'D TRACKER',
-        'NINJA 150', 'NINJA 250', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
+        'GSX R150', 'GSX S150', 'SATRIA', 'KLX', 'D TRACKER'
       ];
       if (midMotorKeywords.some(kw => m.includes(kw))) {
-        return { min: 6000000, max: 85000000 };
+        return {
+          min: 5000000,
+          max: isOldGen ? 32000000 : 45000000
+        };
+      }
+
+      // 3. Matic Premium & Sport 250cc (XMAX, Forza, Vespa, Ninja 250, R25, CBR250)
+      const upperMotorKeywords = [
+        'XMAX', 'X MAX', 'FORZA', 'VESPA',
+        'NINJA 150', 'NINJA 250', 'ZX25R', 'ZX 25R', 'R25', 'MT25', 'MT 25', 'CBR 250', 'CBR250'
+      ];
+      if (upperMotorKeywords.some(kw => m.includes(kw))) {
+        return {
+          min: 10000000,
+          max: isOldGen ? 55000000 : 95000000
+        };
       }
 
       // Default untuk mobil & kendaraan niaga
       return { min: 2500000, max: 2000000000 };
     }
 
-    function passesSegmentBounds(price, model) {
+    function passesSegmentBounds(price, model, tahun = 0) {
       if (!price || price <= 0) return false;
-      const bounds = getSegmentBounds(model);
+      const bounds = getSegmentBounds(model, tahun);
       return price >= bounds.min && price <= bounds.max;
     }
 
-    function isPriceUnreasonable(price, refPrice, model, ratioLimit) {
+    function isPriceUnreasonable(price, refPrice, model, ratioLimit, tahun = 0) {
       if (price <= 0) return true;
       if (ratioLimit <= 0) return false;
 
-      if (!passesSegmentBounds(price, model)) {
-        return true;
-      }
+      if (!passesSegmentBounds(price, model, tahun)) return true;
 
       if (refPrice > 0) {
         if (price > refPrice * ratioLimit) return true;
@@ -889,94 +876,76 @@
       return false;
     }
 
-    function extractOnlineRow(rawRow) {
-      const r = normalizeRowKeys(rawRow);
-      const id = String(r.VEHICLE_ID || r.ID || r.KODE || '').trim();
-      const model = String(
-        r.VEHICLE_MODEL || r.MODEL || r.TIPE || r.TYPE || r.NAMA_KENDARAAN || r.KENDARAAN || ''
-      ).trim();
-      const tahun = String(r.TAHUN || r.YEAR || r.THN || '').trim();
-      const price = parseHarga(
-        r.HARGA_REFERENSI || r.HARGA_PASAR || r.HARGA_WEB || r.HARGA || r.PRICE || r.NJKB || r.HARGA_OTR || 0
-      );
-      return { vehicle_id: id, vehicle_model: model, tahun, price };
-    }
-
-    async function connectOnlinePricelist(url, silent = false) {
+    async function verifyGsConnection(url, silent = false) {
       const cleanUrl = String(url || '').trim();
       const badge = document.getElementById('onlineConnBadge');
       const detail = document.getElementById('onlineStatusDetail');
-      clearAlert();
 
       if (!cleanUrl) {
-        onlinePricelistRows = [];
+        gsConnected = false;
         badge.className = 'conn-badge';
         badge.textContent = 'Belum Terhubung';
-        detail.textContent = 'Otomatis digunakan sebagai acuan pembanding jika harga di file Sehati atau OLX tidak masuk akal / kosong. URL tersimpan otomatis di browser.';
+        detail.textContent = 'Saat proses perbandingan menemukan harga tidak masuk akal (misal Tiger 70/299 juta atau Beat 179 juta), web otomatis meminta Apps Script menarik harga pasar dari Oto/Carmudi/Mobil123/GridOto atau pranala khusus di atas.';
         return;
       }
 
       badge.className = 'conn-badge loading';
-      badge.textContent = 'Menghubungkan...';
-      detail.textContent = 'Sedang menarik data referensi harga dari server...';
+      badge.textContent = 'Memeriksa Koneksi...';
 
       try {
         const res = await fetch(cleanUrl, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const rawText = await res.text();
+        const json = await res.json();
+        if (json.status !== 'ok') throw new Error(json.message || 'Respons tidak valid');
 
-        let parsedList = [];
-        let isValidEmptyEndpoint = false;
-        const trimmed = rawText.trim();
-
-        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-          const json = JSON.parse(trimmed);
-          const arr = Array.isArray(json) ? json : (json.data || json.rows || json.pricelist || []);
-          if (json.status === 'ok' && Array.isArray(arr) && arr.length === 0) {
-            isValidEmptyEndpoint = true;
-          }
-          parsedList = arr.map(extractOnlineRow).filter(x => x.price > 0 && (x.vehicle_id || x.vehicle_model));
-        } else {
-          const firstLine = trimmed.split(/\r?\n/)[0] || '';
-          const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
-          const wb = XLSX.read(trimmed, { type: 'string', FS: sep });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-
-          const upperHeader = firstLine.toUpperCase();
-          if (rows.length === 0 && (upperHeader.includes('MODEL') || upperHeader.includes('HARGA'))) {
-            isValidEmptyEndpoint = true;
-          }
-          parsedList = rows.map(extractOnlineRow).filter(x => x.price > 0 && (x.vehicle_id || x.vehicle_model));
-        }
-
-        if (!parsedList.length && !isValidEmptyEndpoint) {
-          throw new Error('Format header tidak sesuai. Pastikan baris 1 berisi kolom: VEHICLE_ID, VEHICLE_MODEL, TAHUN, HARGA_REFERENSI.');
-        }
-
-        onlinePricelistRows = parsedList;
-        localStorage.setItem(STORAGE_KEY_URL, cleanUrl);
-
-        if (parsedList.length === 0) {
-          badge.className = 'conn-badge empty-connected';
-          badge.textContent = 'Terkoneksi (0 baris)';
-          detail.textContent = '✓ Koneksi ke Google Sheets berhasil, namun baris ke-2 ke bawah masih kosong. Silakan isi data kendaraan di Sheet lalu klik Hubungkan & Sync.';
-        } else {
-          badge.className = 'conn-badge connected';
-          badge.textContent = `Terkoneksi (${formatRibuan(parsedList.length)} data)`;
-          detail.textContent = `✓ Sumber Pricelist Online aktif (${formatRibuan(parsedList.length)} baris referensi) & siap digunakan otomatis.`;
-        }
-
-        if (!silent && dataExisting && dataEksternal && hasilPerbandingan.length > 0) {
-          runComparison(false);
-        }
+        gsConnected = true;
+        localStorage.setItem(STORAGE_KEY_GS_URL, cleanUrl);
+        badge.className = 'conn-badge connected';
+        badge.textContent = `Siap Tarik Pranala (Cache: ${formatRibuan(json.cached_count || 0)})`;
+        detail.textContent = '✓ Google Apps Script siap. Jika ditemukan harga tidak masuk akal saat proses Excel, GS otomatis menarik dari pranala luar.';
       } catch (err) {
-        onlinePricelistRows = [];
+        gsConnected = false;
         badge.className = 'conn-badge';
         badge.textContent = 'Gagal Terhubung';
-        detail.textContent = `Gagal memuat dari URL: ${err.message}`;
-        if (!silent) {
-          showAlert(`Koneksi Pricelist Online gagal: ${err.message}`);
+        detail.textContent = `Gagal terhubung ke GS: ${err.message}. Pastikan deploy Web App dengan akses "Anyone".`;
+        if (!silent) showAlert(`Koneksi Google Apps Script gagal: ${err.message}`);
+      }
+    }
+
+    async function fetchAnomaliesViaGs(anomalousItems) {
+      const gsUrl = String(document.getElementById('gsWebAppUrl').value || '').trim();
+      const customTemplate = String(document.getElementById('customTargetUrl').value || '').trim();
+      if (!gsUrl || !anomalousItems.length) return;
+
+      const BATCH_SIZE = 10;
+      const totalBatches = Math.ceil(anomalousItems.length / BATCH_SIZE);
+
+      for (let b = 0; b < totalBatches; b++) {
+        const slice = anomalousItems.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+        showAlert(
+          `Ditemukan ${formatRibuan(anomalousItems.length)} model dengan harga tidak masuk akal. ` +
+          `Google Apps Script sedang menarik harga dari pranala luar (Batch ${b + 1} / ${totalBatches})...`,
+          'working'
+        );
+
+        try {
+          const res = await fetch(gsUrl, {
+            method: 'POST',
+            body: JSON.stringify({
+              items: slice,
+              customUrlTemplate: customTemplate
+            })
+          });
+          const json = await res.json();
+          if (json.status === 'ok' && json.results) {
+            for (const k in json.results) {
+              if (json.results[k] && json.results[k].price > 0) {
+                externalFetchedCache.set(k, json.results[k]);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Batch fetch GS gagal:', err);
         }
       }
     }
@@ -1009,11 +978,8 @@
         };
 
         reader.onerror = () => reject(new Error('Gagal membaca file.'));
-        if (isCSV) {
-          reader.readAsText(file, 'UTF-8');
-        } else {
-          reader.readAsArrayBuffer(file);
-        }
+        if (isCSV) reader.readAsText(file, 'UTF-8');
+        else reader.readAsArrayBuffer(file);
       });
     }
 
@@ -1071,12 +1037,7 @@
 
     function hitungFallbackTanpaOlx(hargaSehati, maxAddon) {
       if (hargaSehati <= 0) {
-        return {
-          hargaTengah: 0,
-          hargaBaru: 0,
-          selisih: 0,
-          statusPerubahan: 'HARGA KOSONG'
-        };
+        return { hargaTengah: 0, hargaBaru: 0, selisih: 0, statusPerubahan: 'HARGA KOSONG' };
       }
       const tambahan = Math.min(Math.max(0, maxAddon), 1000000);
       const hargaBaru = bulatkanAntiKeriting(hargaSehati + tambahan);
@@ -1085,46 +1046,14 @@
         ? 'NAIK (TANPA DATA OLX)'
         : (selisih < 0 ? 'TURUN (TANPA DATA OLX)' : 'TETAP (TANPA DATA OLX)');
 
-      return {
-        hargaTengah: hargaBaru,
-        hargaBaru,
-        selisih,
-        statusPerubahan
-      };
+      return { hargaTengah: hargaBaru, hargaBaru, selisih, statusPerubahan };
     }
 
-    function runComparison(triggerAutoDownload = false) {
-      if (!dataExisting || !dataEksternal) return;
-      clearAlert();
-
+    function evaluateDataset() {
       const dupStrategy = document.getElementById('dupStrategy').value;
       const priceBasis = document.getElementById('priceBasis').value;
       const maxAddon = Math.min(Number(document.getElementById('missingOlxAddon').value) || 0, 1000000);
       const outlierRatio = Number(document.getElementById('outlierRatio').value) || 0;
-
-      const onlineByKey = new Map();
-      const onlineByModelYear = new Map();
-      const onlineByModelOnly = new Map();
-
-      onlinePricelistRows.forEach(item => {
-        if (!passesSegmentBounds(item.price, item.vehicle_model)) return;
-        const k = buildVehicleKey(item.vehicle_id, item.vehicle_model, item.tahun);
-        if (!onlineByKey.has(k)) onlineByKey.set(k, []);
-        onlineByKey.get(k).push(item.price);
-
-        const normM = normalizeModelName(item.vehicle_model);
-        if (normM) {
-          const myKey = `${normM}__${item.tahun}`;
-          if (!onlineByModelYear.has(myKey)) onlineByModelYear.set(myKey, []);
-          onlineByModelYear.get(myKey).push(item.price);
-
-          const yr = Number(item.tahun) || 0;
-          if (yr > 0) {
-            if (!onlineByModelOnly.has(normM)) onlineByModelOnly.set(normM, []);
-            onlineByModelOnly.get(normM).push({ tahun: yr, price: item.price });
-          }
-        }
-      });
 
       const mapExisting = new Map();
       dataExisting.forEach((row) => {
@@ -1137,12 +1066,7 @@
         const key = buildVehicleKey(id, model, tahun);
 
         if (!mapExisting.has(key)) {
-          mapExisting.set(key, {
-            vehicle_id: id,
-            vehicle_model: model,
-            tahun: tahun,
-            prices: [hargaSehati]
-          });
+          mapExisting.set(key, { vehicle_id: id, vehicle_model: model, tahun: tahun, prices: [hargaSehati] });
         } else {
           const prev = mapExisting.get(key);
           prev.prices.push(hargaSehati);
@@ -1162,12 +1086,7 @@
         const key = buildVehicleKey(id, model, tahun);
 
         if (!mapEksternal.has(key)) {
-          mapEksternal.set(key, {
-            vehicle_id: id,
-            vehicle_model: model,
-            tahun: tahun,
-            prices: [hargaOlx]
-          });
+          mapEksternal.set(key, { vehicle_id: id, vehicle_model: model, tahun: tahun, prices: [hargaOlx] });
         } else {
           const prev = mapEksternal.get(key);
           prev.prices.push(hargaOlx);
@@ -1180,7 +1099,7 @@
       const poolModelOnly = new Map();
 
       function registerPool(model, tahun, price) {
-        if (!passesSegmentBounds(price, model)) return;
+        if (!passesSegmentBounds(price, model, tahun)) return;
         const normM = normalizeModelName(model);
         if (!normM) return;
         const myKey = `${normM}__${tahun}`;
@@ -1194,56 +1113,53 @@
         }
       }
 
-      onlinePricelistRows.forEach(item => registerPool(item.vehicle_model, item.tahun, item.price));
+      externalFetchedCache.forEach((val, myKey) => {
+        const [normM, tahun] = myKey.split('__');
+        registerPool(normM, tahun, val.price);
+      });
+
       mapExisting.forEach(item => {
         const p = Math.round(aggregatePrices(item.prices, dupStrategy));
         registerPool(item.vehicle_model, item.tahun, p);
       });
+
       mapEksternal.forEach(item => {
-        const validSeg = item.prices.filter(p => passesSegmentBounds(p, item.vehicle_model));
+        const validSeg = item.prices.filter(p => passesSegmentBounds(p, item.vehicle_model, item.tahun));
         if (validSeg.length) registerPool(item.vehicle_model, item.tahun, Math.max(...validSeg));
       });
 
-      function findTrustedReference(key, model, tahun, excludePrice = 0) {
+      function findLocalOrWebReference(model, tahun, excludePrice = 0) {
         const normM = normalizeModelName(model);
         const myKey = `${normM}__${tahun}`;
         const targetYr = Number(tahun) || 0;
 
-        if (onlineByKey.has(key)) {
-          const med = Math.round(aggregatePrices(onlineByKey.get(key), 'MEDIAN'));
-          if (med > 0 && med !== excludePrice) {
-            return { price: med, source: 'PRICELIST WEB/SHEETS' };
+        // 1. Prioritas utama: Hasil tarikan pranala luar dari Google Apps Script
+        if (externalFetchedCache.has(myKey)) {
+          const hit = externalFetchedCache.get(myKey);
+          if (hit && hit.price > 0 && hit.price !== excludePrice && passesSegmentBounds(hit.price, model, tahun)) {
+            return { price: hit.price, source: hit.source || 'PRANALA WEB (GS)', isFromGs: true };
           }
         }
 
-        if (onlineByModelYear.has(myKey)) {
-          const med = Math.round(aggregatePrices(onlineByModelYear.get(myKey), 'MEDIAN'));
-          if (med > 0 && med !== excludePrice) {
-            return { price: med, source: 'PRICELIST WEB/SHEETS' };
-          }
-        }
-
+        // 2. Populasi model & tahun sama di dataset lokal
         if (poolModelYear.has(myKey)) {
           const candidates = poolModelYear.get(myKey).filter(p => p !== excludePrice);
           if (candidates.length > 0) {
             const med = Math.round(aggregatePrices(candidates, 'MEDIAN'));
-            if (med > 0) return { price: med, source: 'REFERENSI MODEL SAMA' };
+            if (med > 0) return { price: med, source: 'REFERENSI MODEL SAMA', isFromGs: false };
           }
         }
 
-        if (targetYr > 0 && normM) {
-          const combinedPool = [
-            ...(onlineByModelOnly.get(normM) || []),
-            ...(poolModelOnly.get(normM) || [])
-          ].filter(item => item.tahun > 0 && item.price > 0 && item.price !== excludePrice);
-
-          if (combinedPool.length > 0) {
-            combinedPool.sort((a, b) => Math.abs(a.tahun - targetYr) - Math.abs(b.tahun - targetYr));
-            const nearest = combinedPool[0];
+        // 3. Estimasi dari tahun terdekat (±5%/tahun)
+        if (targetYr > 0 && normM && poolModelOnly.has(normM)) {
+          const pool = poolModelOnly.get(normM).filter(item => item.tahun > 0 && item.price > 0 && item.price !== excludePrice);
+          if (pool.length > 0) {
+            pool.sort((a, b) => Math.abs(a.tahun - targetYr) - Math.abs(b.tahun - targetYr));
+            const nearest = pool[0];
             const yearDiff = targetYr - nearest.tahun;
             const estimated = Math.round(nearest.price * Math.pow(1.05, yearDiff));
-            if (passesSegmentBounds(estimated, model)) {
-              return { price: estimated, source: `ESTIMASI THN ${nearest.tahun}` };
+            if (passesSegmentBounds(estimated, model, tahun)) {
+              return { price: estimated, source: `ESTIMASI THN ${nearest.tahun}`, isFromGs: false };
             }
           }
         }
@@ -1253,8 +1169,25 @@
 
       const finalResults = [];
       const matchedEksternalKeys = new Set();
+      const missingFromGsMap = new Map();
       let anomalyAdjustedCount = 0;
       let manualCheckCount = 0;
+
+      function queueForGsIfNeeded(model, tahun) {
+        const normM = normalizeModelName(model);
+        if (!normM) return;
+        const myKey = `${normM}__${tahun}`;
+        if (!externalFetchedCache.has(myKey) && !missingFromGsMap.has(myKey)) {
+          const bounds = getSegmentBounds(model, tahun);
+          missingFromGsMap.set(myKey, {
+            key: myKey,
+            model: normM,
+            tahun: String(tahun || '').trim(),
+            minBound: bounds.min,
+            maxBound: bounds.max
+          });
+        }
+      }
 
       mapExisting.forEach((master, key) => {
         const ext = mapEksternal.has(key) ? mapEksternal.get(key) : null;
@@ -1262,33 +1195,56 @@
 
         const modelName = master.vehicle_model || (ext ? ext.vehicle_model : '');
         const tahunVal = master.tahun || (ext ? ext.tahun : '');
+        const normM = normalizeModelName(modelName);
+        const myKey = `${normM}__${tahunVal}`;
 
         const rawSehati = Math.round(aggregatePrices(master.prices, dupStrategy));
         const allPositiveOlx = ext ? ext.prices.filter(p => p > 0) : [];
 
-        const normM = normalizeModelName(modelName);
-        const myKey = `${normM}__${tahunVal}`;
-        const onlineRef = (onlineByKey.get(key) || onlineByModelYear.get(myKey) || []);
-        const segValidOlx = allPositiveOlx.filter(p => passesSegmentBounds(p, modelName));
-        const segValidSehati = passesSegmentBounds(rawSehati, modelName) ? [rawSehati] : [];
+        // Langkah 1: Saring batas segmen & tahun terlebih dahulu
+        const sehatiInSeg = passesSegmentBounds(rawSehati, modelName, tahunVal);
+        const segValidOlxList = allPositiveOlx.filter(p => passesSegmentBounds(p, modelName, tahunVal));
+        const segValidOlx = segValidOlxList.length > 0 ? Math.max(...segValidOlxList) : 0;
 
-        const benchmarkCandidates = [
-          ...onlineRef,
-          ...(segValidOlx.length ? [Math.max(...segValidOlx)] : []),
-          ...segValidSehati
-        ];
-        const benchmarkPrice = benchmarkCandidates.length
-          ? Math.round(aggregatePrices(benchmarkCandidates, 'MEDIAN'))
-          : 0;
+        // Langkah 2: Cek acuan GS atau populasi >= 3 sampel (JANGAN pakai midpoint 2 angka jomplang!)
+        const gsHit = externalFetchedCache.get(myKey);
+        const poolSamples = (poolModelYear.get(myKey) || []).filter(p => passesSegmentBounds(p, modelName, tahunVal));
+        let anchorRef = 0;
+        if (gsHit && passesSegmentBounds(gsHit.price, modelName, tahunVal)) {
+          anchorRef = gsHit.price;
+        } else if (poolSamples.length >= 3) {
+          anchorRef = Math.round(aggregatePrices(poolSamples, 'MEDIAN'));
+        }
 
-        const isSehatiInvalid = rawSehati > 0 && isPriceUnreasonable(rawSehati, benchmarkPrice, modelName, outlierRatio);
+        let isSehatiInvalid = rawSehati > 0 && !sehatiInSeg;
+        let isOlxInvalid = allPositiveOlx.length > 0 && segValidOlx === 0;
+
+        if (outlierRatio > 0) {
+          if (anchorRef > 0) {
+            if (rawSehati > 0 && isPriceUnreasonable(rawSehati, anchorRef, modelName, outlierRatio, tahunVal)) {
+              isSehatiInvalid = true;
+            }
+            if (segValidOlx > 0 && isPriceUnreasonable(segValidOlx, anchorRef, modelName, outlierRatio, tahunVal)) {
+              isOlxInvalid = true;
+            }
+          } else if (sehatiInSeg && segValidOlx > 0) {
+            // Tidak ada anchor eksternal: bandingkan langsung Sehati vs OLX
+            // Jika selisih > ratioLimit, angka yang melambung tinggi (outlier atas) yang ditandai tidak wajar
+            if (segValidOlx > rawSehati * outlierRatio) {
+              isOlxInvalid = true;
+            } else if (rawSehati > segValidOlx * outlierRatio) {
+              isSehatiInvalid = true;
+            }
+          }
+        }
+
         const validSehati = isSehatiInvalid ? 0 : rawSehati;
+        const validOlx = isOlxInvalid ? 0 : segValidOlx;
 
-        const validOlxList = allPositiveOlx.filter(p => !isPriceUnreasonable(p, benchmarkPrice, modelName, outlierRatio));
-        const validOlx = validOlxList.length > 0 ? Math.max(...validOlxList) : 0;
-        const isOlxInvalid = allPositiveOlx.length > 0 && validOlx === 0;
+        if (isSehatiInvalid || isOlxInvalid) {
+          queueForGsIfNeeded(modelName, tahunVal);
+        }
 
-        let hargaSehatiFinal = validSehati;
         let hargaOlxFinal = validOlx;
         let hargaTengah = 0;
         let hargaBaru = 0;
@@ -1296,6 +1252,7 @@
         let statusPerubahan = '';
         let statusData = '';
 
+        // KASUS A: Sehati & OLX Valid
         if (validSehati > 0 && validOlx > 0) {
           const rawMid = (validSehati + validOlx) / 2;
           hargaTengah = bulatkanAntiKeriting(rawMid);
@@ -1303,23 +1260,28 @@
           selisih = hargaBaru - validSehati;
           statusPerubahan = selisih > 0 ? 'NAIK' : (selisih < 0 ? 'TURUN' : 'TETAP');
           statusData = 'DITEMUKAN';
-        } else if (isSehatiInvalid && validOlx > 0) {
+        }
+        // KASUS B: Sehati Tidak Masuk Akal, OLX Valid
+        else if (isSehatiInvalid && validOlx > 0) {
           anomalyAdjustedCount++;
-          const ref = findTrustedReference(key, modelName, tahunVal, rawSehati);
+          const ref = findLocalOrWebReference(modelName, tahunVal, rawSehati);
           if (ref && priceBasis === 'TENGAH') {
             hargaTengah = bulatkanAntiKeriting((ref.price + validOlx) / 2);
             hargaBaru = hargaTengah;
+            statusPerubahan = `ANOMALI SEHATI (${formatJutaSingkat(rawSehati)}) -> ${ref.source}`;
           } else {
             hargaTengah = bulatkanAntiKeriting(validOlx);
             hargaBaru = hargaTengah;
+            statusPerubahan = `ANOMALI SEHATI (${formatJutaSingkat(rawSehati)}) -> PAKAI OLX`;
           }
           selisih = hargaBaru - rawSehati;
-          statusPerubahan = `ANOMALI SEHATI (${formatJutaSingkat(rawSehati)}) -> PAKAI OLX`;
           statusData = 'ANOMALI DISESUAIKAN';
-        } else if (validSehati > 0 && isOlxInvalid) {
+        }
+        // KASUS C: Sehati Valid, OLX Tidak Masuk Akal
+        else if (validSehati > 0 && isOlxInvalid) {
           anomalyAdjustedCount++;
           const badOlx = Math.max(...allPositiveOlx);
-          const alt = findTrustedReference(key, modelName, tahunVal, badOlx);
+          const alt = findLocalOrWebReference(modelName, tahunVal, badOlx);
           if (alt && alt.price > 0) {
             hargaOlxFinal = alt.price;
             hargaTengah = bulatkanAntiKeriting((validSehati + alt.price) / 2);
@@ -1335,32 +1297,28 @@
             statusPerubahan = `ANOMALI OLX (${formatJutaSingkat(badOlx)}) -> FALLBACK EXISTING`;
           }
           statusData = 'ANOMALI DISESUAIKAN';
-        } else if (validSehati > 0 && !isOlxInvalid && validOlx === 0) {
-          const onlineExact = findTrustedReference(key, modelName, tahunVal, 0);
-          if (onlineExact && (onlineExact.source === 'PRICELIST WEB/SHEETS')) {
-            hargaOlxFinal = onlineExact.price;
-            hargaTengah = bulatkanAntiKeriting((validSehati + onlineExact.price) / 2);
-            hargaBaru = priceBasis === 'TENGAH' ? hargaTengah : bulatkanAntiKeriting(onlineExact.price);
-            selisih = hargaBaru - validSehati;
-            statusPerubahan = 'SESUAI PRICELIST WEB/SHEETS';
-            statusData = 'DITEMUKAN';
-          } else {
-            const fb = hitungFallbackTanpaOlx(validSehati, maxAddon);
-            hargaOlxFinal = 0;
-            hargaTengah = fb.hargaTengah;
-            hargaBaru = fb.hargaBaru;
-            selisih = fb.selisih;
-            statusPerubahan = fb.statusPerubahan;
-            statusData = 'TIDAK ADA DI OLX';
-          }
-        } else if (rawSehati === 0 && validOlx > 0) {
+        }
+        // KASUS D: Sehati Valid, Tidak Ada OLX
+        else if (validSehati > 0 && !isOlxInvalid && validOlx === 0) {
+          const fb = hitungFallbackTanpaOlx(validSehati, maxAddon);
+          hargaOlxFinal = 0;
+          hargaTengah = fb.hargaTengah;
+          hargaBaru = fb.hargaBaru;
+          selisih = fb.selisih;
+          statusPerubahan = fb.statusPerubahan;
+          statusData = 'TIDAK ADA DI OLX';
+        }
+        // KASUS E: Sehati Kosong, OLX Valid
+        else if (rawSehati === 0 && validOlx > 0) {
           hargaTengah = bulatkanAntiKeriting(validOlx);
           hargaBaru = hargaTengah;
           selisih = 0;
           statusPerubahan = 'HARGA EXISTING KOSONG';
           statusData = 'DITEMUKAN';
-        } else {
-          const alt = findTrustedReference(key, modelName, tahunVal, rawSehati);
+        }
+        // KASUS F: Keduanya Anomali / Kosong -> Pakai hasil tarikan pranala GS / Estimasi
+        else {
+          const alt = findLocalOrWebReference(modelName, tahunVal, rawSehati);
           if (alt && alt.price > 0) {
             anomalyAdjustedCount++;
             hargaOlxFinal = alt.price;
@@ -1371,12 +1329,11 @@
             statusData = 'ANOMALI DISESUAIKAN';
           } else {
             manualCheckCount++;
-            hargaSehatiFinal = rawSehati;
             hargaOlxFinal = allPositiveOlx.length ? Math.max(...allPositiveOlx) : 0;
             hargaTengah = 0;
             hargaBaru = 0;
             selisih = 0;
-            statusPerubahan = 'ANOMALI / DATA TIDAK VALID';
+            statusPerubahan = 'ANOMALI / TIDAK DITEMUKAN DI PRANALA';
             statusData = 'PERLU CEK MANUAL';
           }
         }
@@ -1385,7 +1342,7 @@
           vehicle_id: master.vehicle_id || (ext ? ext.vehicle_id : ''),
           vehicle_model: modelName,
           tahun: isNaN(Number(tahunVal)) || tahunVal === '' ? tahunVal : Number(tahunVal),
-          harga_kendaraan_sehati: isSehatiInvalid ? rawSehati : hargaSehatiFinal,
+          harga_kendaraan_sehati: rawSehati,
           harga_pasar_olx: hargaOlxFinal,
           harga_tengah: hargaTengah,
           harga_baru: hargaBaru,
@@ -1395,11 +1352,12 @@
         });
       });
 
+      // Data Baru (hanya ada di OLX)
       mapEksternal.forEach((ext, key) => {
         if (matchedEksternalKeys.has(key)) return;
 
         const allPositiveOlx = ext.prices.filter(p => p > 0);
-        const validOlxList = allPositiveOlx.filter(p => !isPriceUnreasonable(p, 0, ext.vehicle_model, outlierRatio));
+        const validOlxList = allPositiveOlx.filter(p => !isPriceUnreasonable(p, 0, ext.vehicle_model, outlierRatio, ext.tahun));
 
         let hargaOlx = validOlxList.length > 0 ? Math.max(...validOlxList) : 0;
         let isOutlierDetected = allPositiveOlx.length > 0 && validOlxList.length === 0;
@@ -1408,7 +1366,8 @@
         let statusData = 'TIDAK ADA DI EXISTING';
 
         if (isOutlierDetected) {
-          const alt = findTrustedReference(key, ext.vehicle_model, ext.tahun, outlierOriginalPrice);
+          queueForGsIfNeeded(ext.vehicle_model, ext.tahun);
+          const alt = findLocalOrWebReference(ext.vehicle_model, ext.tahun, outlierOriginalPrice);
           if (alt && alt.price > 0) {
             anomalyAdjustedCount++;
             hargaOlx = alt.price;
@@ -1437,9 +1396,30 @@
         });
       });
 
-      hasilPerbandingan = finalResults;
-      updateStats(finalResults);
-      renderCharts(finalResults);
+      return {
+        finalResults,
+        missingFromGs: Array.from(missingFromGsMap.values()),
+        anomalyAdjustedCount,
+        manualCheckCount
+      };
+    }
+
+    async function runComparison(triggerAutoDownload = false) {
+      if (!dataExisting || !dataEksternal) return;
+      clearAlert();
+      btnCompare.disabled = true;
+
+      let evalState = evaluateDataset();
+
+      const gsUrl = String(document.getElementById('gsWebAppUrl').value || '').trim();
+      if (gsUrl && evalState.missingFromGs.length > 0) {
+        await fetchAnomaliesViaGs(evalState.missingFromGs);
+        evalState = evaluateDataset();
+      }
+
+      hasilPerbandingan = evalState.finalResults;
+      updateStats(hasilPerbandingan);
+      renderCharts(hasilPerbandingan);
 
       currentFilter = 'ALL';
       document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
@@ -1449,13 +1429,14 @@
       applyFilterAndSearch();
 
       document.getElementById('resultContainer').classList.remove('hidden');
+      btnCompare.disabled = false;
       btnDownload.disabled = false;
 
       showAlert(
-        `Selesai (${formatRibuan(finalResults.length)} unit). ` +
-        `Anomali 2 arah disesuaikan: ${formatRibuan(anomalyAdjustedCount)} | ` +
-        `Perlu cek manual: ${formatRibuan(manualCheckCount)} | ` +
-        `Referensi online aktif: ${formatRibuan(onlinePricelistRows.length)} baris.`,
+        `Selesai (${formatRibuan(hasilPerbandingan.length)} unit). ` +
+        `Anomali disesuaikan: ${formatRibuan(evalState.anomalyAdjustedCount)} | ` +
+        `Perlu cek manual: ${formatRibuan(evalState.manualCheckCount)} | ` +
+        `Referensi pranala web tersimpan: ${formatRibuan(externalFetchedCache.size)} model.`,
         'info'
       );
 
@@ -1498,21 +1479,13 @@
     function renderStatusChart(rows) {
       let naik = 0, turun = 0, tetap = 0, anomali = 0, noOlx = 0, dataBaru = 0, manual = 0;
       rows.forEach(r => {
-        if (r.STATUS === 'PERLU CEK MANUAL') {
-          manual++;
-        } else if (r.STATUS === 'ANOMALI DISESUAIKAN') {
-          anomali++;
-        } else if (r.STATUS === 'TIDAK ADA DI OLX') {
-          noOlx++;
-        } else if (r.STATUS === 'TIDAK ADA DI EXISTING') {
-          dataBaru++;
-        } else if (r.selisih_perubahan > 0) {
-          naik++;
-        } else if (r.selisih_perubahan < 0) {
-          turun++;
-        } else {
-          tetap++;
-        }
+        if (r.STATUS === 'PERLU CEK MANUAL') manual++;
+        else if (r.STATUS === 'ANOMALI DISESUAIKAN') anomali++;
+        else if (r.STATUS === 'TIDAK ADA DI OLX') noOlx++;
+        else if (r.STATUS === 'TIDAK ADA DI EXISTING') dataBaru++;
+        else if (r.selisih_perubahan > 0) naik++;
+        else if (r.selisih_perubahan < 0) turun++;
+        else tetap++;
       });
 
       const ctx = document.getElementById('statusChart').getContext('2d');
@@ -1536,20 +1509,12 @@
           maintainAspectRatio: false,
           onClick: (_, elements) => {
             if (!elements.length) return;
-            const idx = elements[0].index;
-            const targetFilter = filterKeys[idx];
+            const targetFilter = filterKeys[elements[0].index];
             if (targetFilter) setActiveFilter(targetFilter);
           },
           plugins: {
-            legend: {
-              position: 'bottom',
-              labels: { boxWidth: 11, font: { size: 11 } }
-            },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` ${ctx.label}: ${formatRibuan(ctx.raw)} unit`
-              }
-            }
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } },
+            tooltip: { callbacks: { label: (ctx) => ` ${ctx.label}: ${formatRibuan(ctx.raw)} unit` } }
           }
         }
       });
@@ -1576,7 +1541,7 @@
             byYear.set(yr, { sumSehati: 0, cntSehati: 0, sumOlx: 0, cntOlx: 0, sumBaru: 0, cntBaru: 0 });
           }
           const item = byYear.get(yr);
-          if (r.harga_kendaraan_sehati > 0 && passesSegmentBounds(r.harga_kendaraan_sehati, r.vehicle_model)) {
+          if (r.harga_kendaraan_sehati > 0 && passesSegmentBounds(r.harga_kendaraan_sehati, r.vehicle_model, r.tahun)) {
             item.sumSehati += r.harga_kendaraan_sehati; item.cntSehati++;
           }
           if (r.harga_pasar_olx > 0) { item.sumOlx += r.harga_pasar_olx; item.cntOlx++; }
@@ -1584,44 +1549,33 @@
         });
 
         const years = Array.from(byYear.keys()).sort((a, b) => a - b).slice(-15);
-        const avgSehati = years.map(y => {
-          const d = byYear.get(y);
-          return d.cntSehati ? Math.round(d.sumSehati / d.cntSehati) : null;
-        });
-        const avgOlx = years.map(y => {
-          const d = byYear.get(y);
-          return d.cntOlx ? Math.round(d.sumOlx / d.cntOlx) : null;
-        });
-        const avgBaru = years.map(y => {
-          const d = byYear.get(y);
-          return d.cntBaru ? Math.round(d.sumBaru / d.cntBaru) : null;
-        });
-
         detailChartInstance = new Chart(ctx, {
           type: 'line',
           data: {
             labels: years.map(String),
             datasets: [
-              { label: 'Harga Sehati', data: avgSehati, borderColor: '#64748b', backgroundColor: '#64748b', tension: 0.25 },
-              { label: 'Harga OLX', data: avgOlx, borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.25 },
-              { label: 'Harga Baru', data: avgBaru, borderColor: '#1e40af', backgroundColor: '#1e40af', borderWidth: 2.5, tension: 0.25 }
+              {
+                label: 'Harga Sehati',
+                data: years.map(y => byYear.get(y).cntSehati ? Math.round(byYear.get(y).sumSehati / byYear.get(y).cntSehati) : null),
+                borderColor: '#64748b', backgroundColor: '#64748b', tension: 0.25
+              },
+              {
+                label: 'Harga OLX / Web',
+                data: years.map(y => byYear.get(y).cntOlx ? Math.round(byYear.get(y).sumOlx / byYear.get(y).cntOlx) : null),
+                borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.25
+              },
+              {
+                label: 'Harga Baru',
+                data: years.map(y => byYear.get(y).cntBaru ? Math.round(byYear.get(y).sumBaru / byYear.get(y).cntBaru) : null),
+                borderColor: '#1e40af', backgroundColor: '#1e40af', borderWidth: 2.5, tension: 0.25
+              }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            scales: {
-              y: {
-                ticks: { callback: (v) => formatJutaSingkat(v) }
-              }
-            },
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label: (c) => ` ${c.dataset.label}: Rp ${formatRibuan(c.raw)}`
-                }
-              }
-            }
+            scales: { y: { ticks: { callback: (v) => formatJutaSingkat(v) } } },
+            plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: Rp ${formatRibuan(c.raw)}` } } }
           }
         });
         return;
@@ -1644,8 +1598,6 @@
 
       const labels = sorted.map(r => `${r.vehicle_model} (${r.tahun})`.slice(0, 28));
       const values = sorted.map(r => r.selisih_perubahan);
-      const colors = values.map(v => v >= 0 ? '#16a34a' : '#dc2626');
-
       detailChartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1653,7 +1605,7 @@
           datasets: [{
             label: 'Selisih Perubahan (Rp)',
             data: values,
-            backgroundColor: colors,
+            backgroundColor: values.map(v => v >= 0 ? '#16a34a' : '#dc2626'),
             borderRadius: 6
           }]
         },
@@ -1661,18 +1613,10 @@
           indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          scales: {
-            x: {
-              ticks: { callback: (v) => formatJutaSingkat(v) }
-            }
-          },
+          scales: { x: { ticks: { callback: (v) => formatJutaSingkat(v) } } },
           plugins: {
             legend: { display: false },
-            tooltip: {
-              callbacks: {
-                label: (c) => ` Selisih: ${c.raw > 0 ? '+' : ''}Rp ${formatRibuan(c.raw)}`
-              }
-            }
+            tooltip: { callbacks: { label: (c) => ` Selisih: ${c.raw > 0 ? '+' : ''}Rp ${formatRibuan(c.raw)}` } }
           }
         }
       });
@@ -1773,9 +1717,7 @@
           harga_kendaraan_sehati: r.harga_kendaraan_sehati,
           harga_pasar_olx: r.harga_pasar_olx
         };
-        if (includeMid) {
-          obj.harga_tengah = r.harga_tengah;
-        }
+        if (includeMid) obj.harga_tengah = r.harga_tengah;
         obj.harga_baru = r.harga_baru;
         obj.selisih_perubahan = r.selisih_perubahan;
         obj.status_perubahan = r.status_perubahan;
@@ -1784,7 +1726,6 @@
       });
 
       const ws = XLSX.utils.json_to_sheet(exportRows);
-
       const range = XLSX.utils.decode_range(ws['!ref']);
       const priceColIndices = includeMid ? [3, 4, 5, 6, 7] : [3, 4, 5, 6];
       for (let R = 1; R <= range.e.r; ++R) {
@@ -1807,18 +1748,20 @@
     btnCompare.addEventListener('click', () => runComparison(true));
     btnDownload.addEventListener('click', exportToExcel);
 
-    document.getElementById('btnSyncOnline').addEventListener('click', () => {
-      const urlVal = document.getElementById('onlinePricelistUrl').value;
-      connectOnlinePricelist(urlVal, false);
+    document.getElementById('btnTestGs').addEventListener('click', () => {
+      const urlVal = document.getElementById('gsWebAppUrl').value;
+      const customVal = document.getElementById('customTargetUrl').value.trim();
+      if (customVal) localStorage.setItem(STORAGE_KEY_CUSTOM_URL, customVal);
+      else localStorage.removeItem(STORAGE_KEY_CUSTOM_URL);
+      verifyGsConnection(urlVal, false);
     });
 
-    document.getElementById('btnClearOnline').addEventListener('click', () => {
-      document.getElementById('onlinePricelistUrl').value = '';
-      localStorage.removeItem(STORAGE_KEY_URL);
-      connectOnlinePricelist('', true);
-      if (dataExisting && dataEksternal && hasilPerbandingan.length > 0) {
-        runComparison(false);
-      }
+    document.getElementById('btnClearGs').addEventListener('click', () => {
+      document.getElementById('gsWebAppUrl').value = '';
+      document.getElementById('customTargetUrl').value = '';
+      localStorage.removeItem(STORAGE_KEY_GS_URL);
+      localStorage.removeItem(STORAGE_KEY_CUSTOM_URL);
+      verifyGsConnection('', true);
     });
 
     ['priceBasis', 'outlierRatio', 'missingOlxAddon', 'roundStep', 'roundMode', 'dupStrategy'].forEach(id => {
@@ -1840,18 +1783,12 @@
     document.getElementById('searchInput').addEventListener('input', applyFilterAndSearch);
 
     document.getElementById('btnPrevPage').addEventListener('click', () => {
-      if (currentPage > 1) {
-        currentPage--;
-        renderTablePage();
-      }
+      if (currentPage > 1) { currentPage--; renderTablePage(); }
     });
 
     document.getElementById('btnNextPage').addEventListener('click', () => {
       const totalPages = Math.max(1, Math.ceil(filteredData.length / PAGE_SIZE));
-      if (currentPage < totalPages) {
-        currentPage++;
-        renderTablePage();
-      }
+      if (currentPage < totalPages) { currentPage++; renderTablePage(); }
     });
 
     btnReset.addEventListener('click', () => {
@@ -1872,10 +1809,12 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-      const savedUrl = localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_PRICELIST_URL;
-      if (savedUrl) {
-        document.getElementById('onlinePricelistUrl').value = savedUrl;
-        connectOnlinePricelist(savedUrl, true);
+      const savedGs = localStorage.getItem(STORAGE_KEY_GS_URL) || DEFAULT_GS_URL;
+      const savedCustom = localStorage.getItem(STORAGE_KEY_CUSTOM_URL) || '';
+      if (savedCustom) document.getElementById('customTargetUrl').value = savedCustom;
+      if (savedGs) {
+        document.getElementById('gsWebAppUrl').value = savedGs;
+        verifyGsConnection(savedGs, true);
       }
     });
   </script>
